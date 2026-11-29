@@ -60,3 +60,72 @@ $$;
 
 revoke all on function previa_do_alcance(uuid, alcance_serie) from public, anon;
 grant execute on function previa_do_alcance(uuid, alcance_serie) to authenticated;
+
+-- Editar com os alcances novos. "mesmo_horario": como na série, todos andam o mesmo número
+-- de dias e passam para o novo horário. "proximos_do_paciente" (horários variados): paciente,
+-- plano, tipo, valor e profissionais mudam em todos, mas data, horário e duração só no
+-- próprio atendimento (uma quarta às 9h não vira quinta às 15h).
+create or replace function editar_atendimentos(
+  p_id uuid,
+  p_alcance alcance_serie,
+  p_paciente_id uuid,
+  p_profissionais uuid[],
+  p_data date,
+  p_hora time,
+  p_duracao_min integer,
+  p_plano_id uuid default null,
+  p_tipo_id uuid default null,
+  p_valor numeric default null,
+  -- true: o valor muda só em p_id; o resto mantém o seu.
+  p_valor_so_neste boolean default false
+) returns integer
+language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  base atendimentos;
+  deslocamento integer;
+  alvo uuid;
+  novo_inicio timestamptz;
+  muda_horario boolean;
+  quantidade integer := 0;
+begin
+  if coalesce(cardinality(p_profissionais), 0) = 0 then
+    raise exception 'Informe ao menos um profissional.';
+  end if;
+  if p_duracao_min is null or p_duracao_min <= 0 then
+    raise exception 'Duração inválida.';
+  end if;
+
+  select * into base from atendimentos where id = p_id and excluido_em is null;
+  if not found then
+    raise exception 'Atendimento não encontrado.';
+  end if;
+
+  deslocamento := p_data - (base.inicio at time zone 'America/Sao_Paulo')::date;
+
+  for alvo in select atendimentos_do_alcance(p_id, p_alcance) loop
+    muda_horario := p_alcance::text <> 'proximos_do_paciente' or alvo = p_id;
+    select (((a.inicio at time zone 'America/Sao_Paulo')::date + deslocamento) + p_hora) at time zone 'America/Sao_Paulo'
+      into novo_inicio
+    from atendimentos a where a.id = alvo;
+
+    update atendimentos
+       set paciente_id = p_paciente_id,
+           plano_id = p_plano_id,
+           tipo_id = p_tipo_id,
+           valor = case when p_valor_so_neste and alvo <> p_id then valor else p_valor end,
+           inicio = case when muda_horario then novo_inicio else inicio end,
+           fim = case when muda_horario then novo_inicio + make_interval(mins => p_duracao_min) else fim end
+     where id = alvo;
+
+    delete from atendimento_profissionais
+     where atendimento_id = alvo and profissional_id <> all (p_profissionais);
+    insert into atendimento_profissionais (atendimento_id, profissional_id)
+    select alvo, p from unnest(p_profissionais) as p
+    on conflict do nothing;
+
+    quantidade := quantidade + 1;
+  end loop;
+
+  return quantidade;
+end;
+$$;

@@ -82,3 +82,40 @@ test("excluir todos do paciente no mesmo horário, com a prévia das datas", asy
   expect(await excluido(outroHorario)).toBeNull();
   expect(await excluido(doColega)).toBeNull();
 });
+
+test("editar todos do paciente no mesmo horário, sem série (como os importados)", async ({ page }) => {
+  const prof = (await admin.from("profissionais").insert({ nome: `Zeta Editar ${n}` }).select("id").single()).data!.id as string;
+  profissionais.push(prof);
+  const { data: paciente } = await admin.from("pacientes").insert({ nome: `Paciente Editar ${n}` }).select("id, nome").single();
+  async function atendimento(data: string, hora: string) {
+    const inicio = new Date(`${data}T${hora}:00-03:00`);
+    const { data: a } = await admin
+      .from("atendimentos")
+      .insert({ paciente_id: paciente!.id, inicio: inicio.toISOString(), fim: new Date(inicio.getTime() + 45 * 60000).toISOString() })
+      .select("id")
+      .single();
+    await admin.from("atendimento_profissionais").insert({ atendimento_id: a!.id, profissional_id: prof });
+    return a!.id as string;
+  }
+  const passado = await atendimento(quarta(-1), "15:00");
+  const base = await atendimento(quarta(2), "15:00");
+  const depois = await atendimento(quarta(3), "15:00");
+  const outroHorario = await atendimento(quarta(3), "09:00");
+  const hora = async (id: string) =>
+    new Date((await admin.from("atendimentos").select("inicio").eq("id", id).single()).data!.inicio).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+
+  await page.goto(`/agenda?dia=${quarta(2)}`);
+  await page.locator(`button[data-atendimento="${base}"]`).click();
+  await painelDetalhes(page).getByRole("button", { name: "Editar" }).click();
+  const form = page.getByRole("dialog", { name: "Editar atendimento" });
+  await form.getByLabel("Início", { exact: true }).fill("16:00");
+  await form.getByRole("radio", { name: new RegExp(`^Todos de ${paciente!.nome} toda quarta-feira às 15:00`) }).click();
+  await expect(form.getByRole("status", { name: "Atendimentos atingidos" })).toContainText("2 atendimentos");
+  await form.getByRole("button", { name: "Salvar 2 atendimentos" }).click();
+  await expect(form).toBeHidden();
+
+  expect(await hora(base)).toBe("16:00");
+  expect(await hora(depois)).toBe("16:00");
+  expect(await hora(passado)).toBe("15:00");
+  expect(await hora(outroHorario)).toBe("09:00");
+});

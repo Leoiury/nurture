@@ -163,14 +163,14 @@ export function simular(base: AtendimentoAgenda[], operacoes: Operacao[], nomePo
       const deslocamento = diasEntre(alvo.data, args.p_data);
       const inicio = hhmm(args.p_hora);
       for (const a of doAlcance(lista, alvo, args.p_alcance)) {
+        // "Este e todos os próximos" (horários variados): o horário muda só no próprio.
+        const mudaHorario = args.p_alcance !== "proximos_do_paciente" || a.id === alvo.id;
         Object.assign(a, {
-          data: somarDias(a.data, deslocamento),
+          ...(mudaHorario ? { data: somarDias(a.data, deslocamento), inicio, fim: Math.min(inicio + args.p_duracao_min, 24 * 60) } : {}),
           pacienteId: args.p_paciente_id,
           tipoId: args.p_tipo_id ?? null,
           corDoTipo: op.exibicao.corDoTipo ?? null,
           area: op.exibicao.area ?? a.area,
-          inicio,
-          fim: Math.min(inicio + args.p_duracao_min, 24 * 60),
           profissionalIds: args.p_profissionais,
           profissionalNomes: nomes(args.p_profissionais),
           paciente: op.exibicao.paciente,

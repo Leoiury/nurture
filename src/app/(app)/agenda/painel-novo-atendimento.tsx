@@ -22,7 +22,7 @@ import { horariosDaSequencia } from "@/lib/agenda/horarios-livres";
 import { atendeOTipo, tipoSugerido } from "@/lib/agenda/tipos";
 import { paraBusca } from "@/lib/pacientes";
 import { useAcoesDaAgenda } from "./acoes-da-agenda";
-import type { Alcance } from "./actions";
+import { previaDoAlcance, type Alcance } from "./actions";
 import {
   buscarHorariosLivres,
   criarPaciente,
@@ -99,6 +99,19 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   // Digitado à mão (ou já gravado, na edição): trocar o tipo não o substitui.
   const [valorDigitado, setValorDigitado] = useState(!!edicao);
   const [alcance, setAlcance] = useState<Alcance>("este");
+  // Edição em vários: quais atendimentos entram (conferido no banco, com a mesma regra).
+  const [previaDaEdicao, setPreviaDaEdicao] = useState<{ alcance: Alcance; lista: { inicio: string }[] } | null>(null);
+  useEffect(() => {
+    if (!edicao || alcance === "este") return;
+    let ativo = true;
+    previaDoAlcance(edicao.id, alcance)
+      .then((lista) => ativo && setPreviaDaEdicao({ alcance, lista }))
+      .catch(() => ativo && setPreviaDaEdicao({ alcance, lista: [] }));
+    return () => {
+      ativo = false;
+    };
+  }, [edicao, alcance]);
+  const quantidadeNaEdicao = alcance === "este" ? 1 : previaDaEdicao?.alcance === alcance ? previaDaEdicao.lista.length : 1;
   const [status, setStatus] = useState<(typeof STATUS_INICIAIS)[number]["valor"]>("marcado");
   const [observacao, setObservacao] = useState("");
 
@@ -833,9 +846,15 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </Campo>
               )}
 
-              {/* Na criação: repetição. Na edição de uma série: a quais atendimentos aplicar. */}
+              {/* Na criação: repetição. Na edição: a quais atendimentos do paciente aplicar. */}
               {edicao ? (
-                <AlcanceDaEdicao serie={edicao.serie} valor={alcance} aoMudar={setAlcance} />
+                <AlcanceDaEdicao
+                  edicao={edicao}
+                  profissional={opcoes.profissionais.find((p) => p.id === edicao.profissionais[0])?.nome ?? null}
+                  valor={alcance}
+                  aoMudar={setAlcance}
+                  previa={previaDaEdicao?.alcance === alcance ? previaDaEdicao.lista : null}
+                />
               ) : realizar ? null : (
               <section className="flex flex-col gap-3 rounded-2xl bg-black/[0.03] p-4">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -948,8 +967,8 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     : realizar
                     ? realizar === "anamnese" ? "Iniciar anamnese" : "Iniciar atendimento"
                     : edicao
-                    ? quantidadeNaEdicao(edicao, alcance) > 1
-                      ? `Salvar ${quantidadeNaEdicao(edicao, alcance)} atendimentos`
+                    ? quantidadeNaEdicao > 1
+                      ? `Salvar ${quantidadeNaEdicao} atendimentos`
                       : "Salvar alterações"
                     : totalACriar > 1
                       ? `Salvar ${totalACriar} atendimentos`
@@ -1096,31 +1115,69 @@ export function CadastroRapido({
   );
 }
 
-/** Quantos atendimentos uma edição atinge, conforme o alcance escolhido. */
-function quantidadeNaEdicao(edicao: DadosEdicao, alcance: Alcance): number {
-  if (!edicao.serie || alcance === "este") return 1;
-  return alcance === "seguintes" ? edicao.serie.seguintes : edicao.serie.total;
-}
+const diaLongo = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
+const dataDaPrevia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit" });
 
-function AlcanceDaEdicao({ serie, valor, aoMudar }: { serie: DadosEdicao["serie"]; valor: Alcance; aoMudar: (a: Alcance) => void }) {
-  if (!serie || serie.total <= 1) return null;
+/**
+ * A quais atendimentos aplicar a edição (com ou sem série): só este; todos do paciente no
+ * mesmo dia da semana e horário (todos mudam de data e horário igualmente); ou este e todos
+ * os próximos do paciente (data e horário mudam só neste). Os dois últimos: de agora em
+ * diante e com o mesmo profissional; mostra quais atendimentos entram.
+ */
+function AlcanceDaEdicao({
+  edicao,
+  profissional,
+  valor,
+  aoMudar,
+  previa,
+}: {
+  edicao: DadosEdicao;
+  profissional: string | null;
+  valor: Alcance;
+  aoMudar: (a: Alcance) => void;
+  previa: { inicio: string }[] | null;
+}) {
+  const dia = diaLongo.format(new Date(`${edicao.data}T12:00:00Z`));
+  const quando = `${dia === "sábado" || dia === "domingo" ? "todo" : "toda"} ${dia} às ${edicao.hora}`;
+  const com = profissional ? ` com ${nomeAbreviado(profissional)}` : "";
   const opcoes: [Alcance, string][] = [
     ["este", "Só este atendimento"],
-    ["seguintes", `Este e os próximos (${serie.seguintes})`],
-    ["todos", `Todos da série (${serie.total})`],
+    ["mesmo_horario", `Todos de ${edicao.pacienteNome} ${quando}${com}`],
+    ["proximos_do_paciente", `Este e todos os próximos de ${edicao.pacienteNome}${com}`],
   ];
+  const MOSTRAR = 8;
   return (
     <fieldset className="flex flex-col gap-1.5 rounded-2xl bg-black/[0.03] p-4 text-sm">
       <legend className="sr-only">Aplicar a</legend>
-      <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Este atendimento faz parte de uma série. Aplicar a:</p>
+      <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Aplicar a</p>
       {opcoes.map(([v, rotulo]) => (
-        <label key={v} className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="alcance-edicao" checked={valor === v} onChange={() => aoMudar(v)} className="accent-[var(--accent)]" />
+        <label key={v} className="flex cursor-pointer items-start gap-2">
+          <input type="radio" name="alcance-edicao" checked={valor === v} onChange={() => aoMudar(v)} className="mt-0.5 accent-[var(--accent)]" />
           {rotulo}
         </label>
       ))}
       {valor !== "este" && (
-        <p className="mt-1 text-xs text-muted">Data e horário são deslocados igualmente em todos (ex.: de terça 10:30 para quinta 14:00).</p>
+        <div role="status" aria-label="Atendimentos atingidos" className="mt-1 flex flex-col gap-1 text-xs">
+          <p className="text-muted">
+            {valor === "mesmo_horario"
+              ? "Data e horário mudam igualmente em todos (ex.: de terça 10:30 para quinta 14:00)."
+              : "Paciente, plano, tipo, valor e profissional mudam em todos; data e horário, só neste."}
+          </p>
+          {previa ? (
+            <p>
+              <span className="font-medium">{previa.length === 1 ? "1 atendimento" : `${previa.length} atendimentos`} (só de agora em diante): </span>
+              <span className="text-muted first-letter:uppercase">
+                {previa
+                  .slice(0, MOSTRAR)
+                  .map((x) => dataDaPrevia.format(new Date(x.inicio)).replace(",", ""))
+                  .join(" · ")}
+                {previa.length > MOSTRAR && ` · e mais ${previa.length - MOSTRAR}`}
+              </span>
+            </p>
+          ) : (
+            <p className="text-muted">Conferindo…</p>
+          )}
+        </div>
       )}
     </fieldset>
   );
