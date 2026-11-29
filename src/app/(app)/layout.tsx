@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sair } from "@/lib/auth/actions";
 import { usuarioAtual } from "@/lib/auth/usuario";
+import { AjudaAgendaAntiga } from "./ajuda-agenda-antiga";
 import { NavPrincipal } from "./nav-principal";
 import { contarNotificacoes } from "./notificacoes/dados";
 
@@ -23,7 +24,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   }
 
   // Pendências e avisos não lidos, para a contagem no menu.
-  const pendentes = await contarNotificacoes().catch(() => 0);
+  const contagem = await contarNotificacoes().catch(() => ({ total: 0, conflitos: 0 }));
 
   return (
     // Altura fixa da janela: as páginas ocupam o espaço restante (a agenda se ajusta a ele).
@@ -34,7 +35,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Link href="/agenda" className="hidden text-lg font-semibold tracking-tight sm:inline">
             Nurture
           </Link>
-          <NavPrincipal perfil={usuario.perfil} pendentes={pendentes} />
+          <NavPrincipal perfil={usuario.perfil} pendentes={contagem.total} />
         </div>
         <div className="flex items-center gap-3 text-sm">
           <Link href="/conta" title="Minha conta" className="hidden text-muted hover:text-foreground sm:inline">
@@ -73,6 +74,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
       </header>
       <main className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</main>
+      {/* Profissional com conflitos da agenda antiga: pedido de ajuda ao abrir o app. */}
+      {usuario.perfil === "profissional" && <AjudaAgendaAntiga quantidade={contagem.conflitos} />}
     </div>
   );
 }

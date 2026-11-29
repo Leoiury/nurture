@@ -8,8 +8,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { FUSO } from "@/lib/agenda/tempo";
 import { PainelNovoAtendimento } from "../agenda/painel-novo-atendimento";
-import { marcarComoLidas } from "./actions";
-import type { Aviso, Pendencia } from "./dados";
+import { marcarComoLidas, resolverConflito } from "./actions";
+import type { Aviso, Conflito, Pendencia } from "./dados";
 
 const dataHora = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric" });
@@ -20,9 +20,9 @@ const MOSTRAR = 6;
 const cartao = "flex flex-col gap-2 rounded-3xl bg-surface p-5 text-sm shadow-sm ring-1 ring-black/5";
 const botaoSecundario = "rounded-full bg-black/[0.04] px-4 py-2 text-sm font-medium hover:bg-black/[0.07] disabled:opacity-50";
 
-type Props = { pendencias: Pendencia[]; avisos: Aviso[]; profissional: boolean; tipoDevolutiva: string | null };
+type Props = { pendencias: Pendencia[]; avisos: Aviso[]; conflitos: Conflito[]; profissional: boolean; tipoDevolutiva: string | null };
 
-export function ListaDeNotificacoes({ pendencias, avisos, profissional, tipoDevolutiva }: Props) {
+export function ListaDeNotificacoes({ pendencias, avisos, conflitos, profissional, tipoDevolutiva }: Props) {
   const router = useRouter();
   const [filtro, setFiltro] = useState<string | null>(null);
   const [marcando, setMarcando] = useState<string | null>(null);
@@ -33,11 +33,13 @@ export function ListaDeNotificacoes({ pendencias, avisos, profissional, tipoDevo
     const todos = new Map<string, string>();
     for (const p of pendencias) for (const x of p.profissionais) todos.set(x.id, x.nome);
     for (const a of avisos) if (a.profissional) todos.set(a.profissional.id, a.profissional.nome);
+    for (const c of conflitos) todos.set(c.profissional.id, c.profissional.nome);
     return [...todos].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [pendencias, avisos]);
+  }, [pendencias, avisos, conflitos]);
   const escolhido = profissionais.some((p) => p.id === filtro) ? filtro : null;
   const pendenciasVisiveis = escolhido ? pendencias.filter((p) => p.profissionais.some((x) => x.id === escolhido)) : pendencias;
   const avisosVisiveis = escolhido ? avisos.filter((a) => a.profissional?.id === escolhido) : avisos;
+  const conflitosVisiveis = escolhido ? conflitos.filter((c) => c.profissional.id === escolhido) : conflitos;
   const naoLidos = avisosVisiveis.filter((a) => !a.lida);
 
   async function lidas(ids: string[]) {
@@ -47,7 +49,7 @@ export function ListaDeNotificacoes({ pendencias, avisos, profissional, tipoDevo
     router.refresh();
   }
 
-  if (pendencias.length === 0 && avisos.length === 0) {
+  if (pendencias.length === 0 && avisos.length === 0 && conflitos.length === 0) {
     return <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhuma notificação.</p>;
   }
 
@@ -69,6 +71,8 @@ export function ListaDeNotificacoes({ pendencias, avisos, profissional, tipoDevo
           ))}
         </div>
       )}
+
+      {conflitosVisiveis.length > 0 && <ConflitosDaAgendaAntiga conflitos={conflitosVisiveis} profissional={profissional} />}
 
       <section aria-label="Pendências" className="flex flex-col gap-3">
         <h2 className="font-semibold">
@@ -229,6 +233,93 @@ function ItemDoAviso({ aviso: a, aoLer }: { aviso: Aviso; aoLer: () => void }) {
         <button type="button" onClick={aoLer} className={`${botaoSecundario} self-start`}>
           Marcar como lido
         </button>
+      )}
+    </li>
+  );
+}
+
+const horaCurta = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" });
+const faixa = (x: { inicio: string; fim: string }) => `${horaCurta.format(new Date(x.inicio))}–${horaCurta.format(new Date(x.fim))}`;
+
+/** Conflitos com a agenda antiga: quem vem no horário? Os de agora em diante primeiro. */
+function ConflitosDaAgendaAntiga({ conflitos, profissional }: { conflitos: Conflito[]; profissional: boolean }) {
+  const futuros = conflitos.filter((c) => c.futuro);
+  const passados = conflitos.filter((c) => !c.futuro);
+  return (
+    <section id="agenda-antiga" aria-label="Agenda antiga" className="flex scroll-mt-4 flex-col gap-3">
+      <div>
+        <h2 className="font-semibold">
+          Horários com dois pacientes <span className="text-sm font-normal text-muted tabular-nums">{conflitos.length}</span>
+        </h2>
+        <p className="text-sm text-muted">
+          Na agenda que veio do sistema antigo, {profissional ? "você ficou" : "o profissional ficou"} com dois pacientes no mesmo horário. Confirme quem
+          realmente vem: o outro atendimento é excluído (fica guardado, e dá para desfazer).
+        </p>
+      </div>
+      {[
+        ["De agora em diante", futuros],
+        ["Já passaram", passados],
+      ].map(([titulo, lista]) =>
+        (lista as Conflito[]).length === 0 ? null : (
+          <div key={titulo as string} className="flex flex-col gap-2">
+            <h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{titulo as string}</h3>
+            <ul className="flex flex-col gap-2">
+              {(lista as Conflito[]).map((c) => (
+                <ItemDoConflito key={c.chave} conflito={c} mostrarProfissional={!profissional} />
+              ))}
+            </ul>
+          </div>
+        ),
+      )}
+    </section>
+  );
+}
+
+function ItemDoConflito({ conflito: c, mostrarProfissional }: { conflito: Conflito; mostrarProfissional: boolean }) {
+  const router = useRouter();
+  const [trabalhando, setTrabalhando] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function resolver(manter: "ambos" | "importado" | "app") {
+    setTrabalhando(manter);
+    setErro(null);
+    const r = await resolverConflito(c.importado.id, c.doApp.id, manter).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
+    setTrabalhando(null);
+    if (!r.ok) return setErro(r.erro);
+    router.refresh();
+  }
+  const rotulo = (manter: string, texto: string) => (trabalhando === manter ? "Salvando…" : texto);
+  const mesmoNome = c.importado.paciente === c.doApp.paciente;
+
+  return (
+    <li aria-label={`Conflito: ${c.importado.paciente} e ${c.doApp.paciente}`} className={cartao}>
+      <p className="font-medium first-letter:uppercase">
+        {doAtendimento.format(new Date(c.importado.inicio)).replace(",", "")}
+        {mostrarProfissional && <span className="font-normal text-muted"> · {c.profissional.nome}</span>}
+      </p>
+      <ul className="flex flex-col gap-0.5">
+        <li>
+          <span className="font-medium">{c.importado.paciente}</span> <span className="text-muted">· {faixa(c.importado)} · da agenda antiga</span>
+        </li>
+        <li>
+          <span className="font-medium">{c.doApp.paciente}</span> <span className="text-muted">· {faixa(c.doApp)} · marcado no app</span>
+        </li>
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!!trabalhando} onClick={() => void resolver("importado")} className={botaoSecundario}>
+          {rotulo("importado", mesmoNome ? "Só o da agenda antiga" : `Só ${c.importado.paciente} vem`)}
+        </button>
+        <button type="button" disabled={!!trabalhando} onClick={() => void resolver("app")} className={botaoSecundario}>
+          {rotulo("app", mesmoNome ? "Só o marcado no app" : `Só ${c.doApp.paciente} vem`)}
+        </button>
+        <button type="button" disabled={!!trabalhando} onClick={() => void resolver("ambos")} className={botaoSecundario}>
+          {rotulo("ambos", "Os dois vêm nesse horário")}
+        </button>
+      </div>
+      {erro && (
+        <p role="alert" className="text-danger">
+          {erro}
+        </p>
       )}
     </li>
   );

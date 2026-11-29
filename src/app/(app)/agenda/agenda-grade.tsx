@@ -9,7 +9,6 @@ import { semExpediente, type DiaEspecial } from "@/lib/agenda/feriados";
 import type { Segmento } from "@/lib/agenda/layout";
 import { formatarHora, nomeCurtoDoDia, partesNoFuso } from "@/lib/agenda/tempo";
 import { sufixoDaVisao, type Visao } from "@/lib/agenda/visao";
-import { encontrarDivergencias, textosDasDivergencias, type Divergencia } from "@/lib/agenda/divergencias";
 import { FILTROS_VAZIOS, ajustarAoFiltro, aplicarFiltros, quantosFiltros, type Filtros, type ModoDoFiltro } from "@/lib/agenda/filtros";
 import { ajustarMinuto, moverNaColuna, primeiroMinuto } from "@/lib/agenda/cursor";
 import { conflitosDoPaciente, type OutroDoPaciente } from "@/lib/agenda/pessoal";
@@ -143,15 +142,7 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
     return m;
   }, [lembretes]);
 
-  // Divergências entre o importado do sistema anterior e o marcado no app (linha vermelha).
-  const divergencias = useMemo(() => encontrarDivergencias(atendimentosAtuais), [atendimentosAtuais]);
-  const divergenciasPorColuna = useMemo(() => {
-    const m = new Map<string, Divergencia[]>();
-    for (const d of divergencias) m.set(d.coluna, [...(m.get(d.coluna) ?? []), d]);
-    return m;
-  }, [divergencias]);
   const visiveis = useMemo(() => {
-    const textos = textosDasDivergencias(divergencias, new Map(atendimentosAtuais.map((a) => [a.id, a])));
     return aplicarFiltros(
       atendimentosAtuais
         // Visível se ao menos um dos profissionais estiver visível (aparece só nas colunas visíveis).
@@ -161,7 +152,6 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
             a.profissionalIds.some((id) => !ocultos.has(id)) &&
             (mostrarDesmarcados || filtros.status.includes("desmarcado") || a.status !== "desmarcado"),
         )
-        .map((a) => (textos.has(a.id) ? { ...a, divergencia: textos.get(a.id) } : a))
         // Bolo no card: o paciente faz aniversário no dia do atendimento.
         .map((a) => (aniversariantes.has(`${a.data}|${a.pacienteId}`) ? { ...a, aniversario: true } : a))
         // Cores por status escolhidas no menu (o calendário do profissional já chega com elas).
@@ -169,7 +159,7 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
       filtros,
       modoDoFiltro,
     );
-  }, [atendimentosAtuais, ocultos, mostrarDesmarcados, divergencias, aniversariantes, filtros, modoDoFiltro, coresPorStatus, coresDoStatus]);
+  }, [atendimentosAtuais, ocultos, mostrarDesmarcados, aniversariantes, filtros, modoDoFiltro, coresPorStatus, coresDoStatus]);
   const ajuste = useMemo(
     () =>
       totalDeFiltros > 0 && modoDoFiltro === "esconder" && ajustarAgenda ? ajustarAoFiltro(visiveis, colunasVisiveis.map((p) => p.id)) : null,
@@ -410,7 +400,7 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
     return () => window.removeEventListener("keydown", aoTeclar);
   });
 
-  const propsVisao = { dias, hoje, colunas, visiveis: exibidos, porColuna, compactar: compactar || !!ajuste, expandidos, aoExpandir: expandirSegmento, aoAbrir: setSelecionado, sufixoUrl, alturaVisivel, especiais, aoCriarEm: setCriando, divergencias: divergenciasPorColuna, comemoracoes: comemoracoesPorDia };
+  const propsVisao = { dias, hoje, colunas, visiveis: exibidos, porColuna, compactar: compactar || !!ajuste, expandidos, aoExpandir: expandirSegmento, aoAbrir: setSelecionado, sufixoUrl, alturaVisivel, especiais, aoCriarEm: setCriando, comemoracoes: comemoracoesPorDia };
 
   const grade = (
     <ProvedorDeArraste aoSoltar={soltar} aoDica={(texto) => setAviso({ texto })} outros={pessoal?.outros}>

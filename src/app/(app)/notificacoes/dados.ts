@@ -107,13 +107,41 @@ async function carregarAvisos(): Promise<Aviso[]> {
   }));
 }
 
-export async function carregarNotificacoes() {
-  const [pendencias, avisos] = await Promise.all([carregarPendencias(), carregarAvisos()]);
-  return { pendencias, avisos };
+/**
+ * Conflito com a agenda antiga: um atendimento importado do sistema anterior e um marcado
+ * no app, com o mesmo profissional ao mesmo tempo (pacientes diferentes). Alguém confirma
+ * quem vem. O profissional só recebe os dele.
+ */
+export type Conflito = {
+  chave: string;
+  profissional: { id: string; nome: string };
+  importado: { id: string; paciente: string; inicio: string; fim: string };
+  doApp: { id: string; paciente: string; inicio: string; fim: string };
+  /** Ainda não terminou (os que já passaram aparecem separados). */
+  futuro: boolean;
+};
+
+async function carregarConflitos(): Promise<Conflito[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("conflitos_da_agenda_antiga");
+  if (error) throw new Error("Não foi possível carregar as notificações.");
+  const agora = Date.now();
+  return data.map((c) => ({
+    chave: `${c.importado_id}|${c.app_id}`,
+    profissional: { id: c.profissional_id, nome: c.profissional_nome },
+    importado: { id: c.importado_id, paciente: c.importado_paciente, inicio: c.importado_inicio, fim: c.importado_fim },
+    doApp: { id: c.app_id, paciente: c.app_paciente, inicio: c.app_inicio, fim: c.app_fim },
+    futuro: new Date(c.importado_fim).getTime() >= agora,
+  }));
 }
 
-/** Para a contagem no menu: pendências e avisos não lidos. */
-export async function contarNotificacoes(): Promise<number> {
-  const { pendencias, avisos } = await carregarNotificacoes();
-  return pendencias.length + avisos.filter((a) => !a.lida).length;
+export async function carregarNotificacoes() {
+  const [pendencias, avisos, conflitos] = await Promise.all([carregarPendencias(), carregarAvisos(), carregarConflitos()]);
+  return { pendencias, avisos, conflitos };
+}
+
+/** Para a contagem no menu (pendências, conflitos e avisos não lidos) e o pedido de ajuda. */
+export async function contarNotificacoes(): Promise<{ total: number; conflitos: number }> {
+  const { pendencias, avisos, conflitos } = await carregarNotificacoes();
+  return { total: pendencias.length + conflitos.length + avisos.filter((a) => !a.lida).length, conflitos: conflitos.length };
 }

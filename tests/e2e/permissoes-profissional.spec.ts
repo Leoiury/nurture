@@ -111,6 +111,8 @@ test.describe("telas", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test("abas do profissional, rotas restritas e atendimento sem valor", async ({ page }) => {
+    // O pedido de ajuda da agenda antiga (o profissional do seed tem conflitos) fica adiado para hoje.
+    await page.addInitScript(() => localStorage.setItem("nurture:ajuda-agenda-antiga", new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })));
     await page.goto("/login?manual");
     await page.getByLabel("E-mail").fill(email);
     await page.getByLabel("Senha").fill(senha);
@@ -118,7 +120,7 @@ test.describe("telas", () => {
     await expect(page).toHaveURL(/\/agenda/);
 
     const menu = page.locator("header nav");
-    await expect(menu.getByRole("link")).toHaveText(["Calendário", "Pacientes", "Notificações", "Configurações"]);
+    await expect(menu.getByRole("link")).toHaveText(["Calendário", "Pacientes", /^Notificações\d*$/, "Configurações"]);
 
     await page.goto("/profissionais");
     await expect(page).toHaveURL(/\/agenda/);

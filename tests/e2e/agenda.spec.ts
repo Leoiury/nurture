@@ -183,7 +183,17 @@ test("abre rolada até o dia de hoje", async ({ page }) => {
   const hoje = await page.evaluate(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
   const secao = page.locator(`section[aria-label="${hoje}"]`);
   test.skip((await secao.count()) === 0, "hoje é fim de semana sem atendimentos");
-  const distancia = await secao.evaluate((s) => s.getBoundingClientRect().top - s.closest(".overflow-auto")!.getBoundingClientRect().top);
+  const { distancia, alcancavel } = await secao.evaluate((s) => {
+    const quadro = s.closest<HTMLElement>(".overflow-auto")!;
+    const distancia = s.getBoundingClientRect().top - quadro.getBoundingClientRect().top;
+    return {
+      distancia,
+      // Fim da semana (ex.: sábado): o dia não tem como chegar ao topo, e o encaixe por dia
+      // para no anterior.
+      alcancavel: quadro.scrollTop + distancia - 40 <= quadro.scrollHeight - quadro.clientHeight + 1,
+    };
+  });
+  test.skip(!alcancavel, "o dia de hoje não chega ao topo (fim da semana)");
   // Logo abaixo do cabeçalho dos profissionais (40 px).
   expect(Math.abs(distancia - 40)).toBeLessThan(4);
 });

@@ -10,9 +10,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { encaixar, minutosNaPosicao, posicaoY, type Segmento } from "@/lib/agenda/layout";
 import { formatarHora } from "@/lib/agenda/tempo";
-import type { Divergencia } from "@/lib/agenda/divergencias";
 import { TEMPO_DE_TOQUE_LONGO, TOLERANCIA_DO_TOQUE, comModificador, useArraste } from "./arraste";
-import { LinhasDeDivergencia } from "./linhas-de-divergencia";
 import { DICA_DO_CURSOR, useCursorDaGrade } from "./cursor-da-grade";
 
 export type NovoNoHorario = { data: string; hora: string; profissionalId: string };
@@ -26,15 +24,13 @@ type Props = {
   aoCriar: (novo: NovoNoHorario) => void;
   /** Visão compacta (lado a lado): prévia sem texto. */
   compacta?: boolean;
-  /** Divergências (importado × app) desta coluna: linha vermelha entre os cards. */
-  divergencias?: Divergencia[];
   className?: string;
   children: ReactNode;
 };
 
 const DURACAO_DA_PREVIA = 45;
 
-export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir, aoCriar, compacta, divergencias, className = "", children }: Props) {
+export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir, aoCriar, compacta, className = "", children }: Props) {
   const [previa, setPrevia] = useState<number | null>(null);
   const { estado: arraste, registrarColuna, modificador, dica, cliqueSuprimido, outros } = useArraste();
   const { cursor, selecionar, registrar } = useCursorDaGrade();
@@ -181,7 +177,6 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
           style={{ top: posicaoY(selecionado, segmentos, px), height: Math.max(posicaoY(selecionado + 15, segmentos, px) - posicaoY(selecionado, segmentos, px), 6) }}
         />
       )}
-      {divergencias && divergencias.length > 0 && <LinhasDeDivergencia divergencias={divergencias} />}
     </div>
   );
 }

@@ -706,6 +706,105 @@ export type Database = {
           },
         ]
       }
+      conflitos_mantidos: {
+        Row: {
+          app_id: string
+          decidido_em: string
+          decidido_por: string | null
+          importado_id: string
+        }
+        Insert: {
+          app_id: string
+          decidido_em?: string
+          decidido_por?: string | null
+          importado_id: string
+        }
+        Update: {
+          app_id?: string
+          decidido_em?: string
+          decidido_por?: string | null
+          importado_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conflitos_mantidos_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_dos_controles"
+            referencedColumns: ["atendimento_id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_em_aberto"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_equipe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_app_id_fkey"
+            columns: ["app_id"]
+            isOneToOne: false
+            referencedRelation: "guias_dos_atendimentos"
+            referencedColumns: ["atendimento_id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_decidido_por_fkey"
+            columns: ["decidido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_importado_id_fkey"
+            columns: ["importado_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_importado_id_fkey"
+            columns: ["importado_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_dos_controles"
+            referencedColumns: ["atendimento_id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_importado_id_fkey"
+            columns: ["importado_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_em_aberto"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_importado_id_fkey"
+            columns: ["importado_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_equipe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conflitos_mantidos_importado_id_fkey"
+            columns: ["importado_id"]
+            isOneToOne: false
+            referencedRelation: "guias_dos_atendimentos"
+            referencedColumns: ["atendimento_id"]
+          },
+        ]
+      }
       controles_de_guia: {
         Row: {
           criado_em: string
@@ -2290,6 +2389,21 @@ export type Database = {
         }
         Returns: string[]
       }
+      conflitos_da_agenda_antiga: {
+        Args: never
+        Returns: {
+          app_fim: string
+          app_id: string
+          app_inicio: string
+          app_paciente: string
+          importado_fim: string
+          importado_id: string
+          importado_inicio: string
+          importado_paciente: string
+          profissional_id: string
+          profissional_nome: string
+        }[]
+      }
       criar_atendimentos: {
         Args: {
           p_data_fim?: string
@@ -2590,6 +2704,10 @@ export type Database = {
       renovar_guia: {
         Args: { p_controle: string; p_numero: string; p_quantidade: number }
         Returns: string
+      }
+      resolver_conflito_da_agenda_antiga: {
+        Args: { p_app: string; p_importado: string; p_manter: string }
+        Returns: undefined
       }
       saldo_do_atendimento: { Args: { p_id: string }; Returns: number }
       salvar_anamnese: { Args: { p_id: string }; Returns: number }

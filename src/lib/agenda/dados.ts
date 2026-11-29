@@ -51,8 +51,6 @@ export type AtendimentoAgenda = {
   guia?: SituacaoDaGuia | null;
   /** O paciente faz aniversário no dia do atendimento (bolo no card). */
   aniversario?: boolean;
-  /** Divergência com um atendimento do outro sistema (texto para o card). */
-  divergencia?: string;
   /** Calendário pessoal: já terminou e ninguém registrou se aconteceu (ícone "!"). */
   pendente?: boolean;
   /** Só no planejamento: como o atendimento difere da agenda real. */

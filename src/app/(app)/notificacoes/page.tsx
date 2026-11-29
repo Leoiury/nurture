@@ -7,7 +7,7 @@ import { ListaDeNotificacoes } from "./lista-de-notificacoes";
 export const metadata: Metadata = { title: "Notificações · Nurture" };
 
 export default async function NotificacoesPage() {
-  const [{ pendencias, avisos }, profissional, devolutiva] = await Promise.all([carregarNotificacoes(), ehProfissional(), tipoDevolutiva()]);
+  const [{ pendencias, avisos, conflitos }, profissional, devolutiva] = await Promise.all([carregarNotificacoes(), ehProfissional(), tipoDevolutiva()]);
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-6 sm:px-6">
       <header>
@@ -18,7 +18,7 @@ export default async function NotificacoesPage() {
             : "Guias perto do fim, devolutivas a marcar e as exclusões feitas pelos profissionais."}
         </p>
       </header>
-      <ListaDeNotificacoes pendencias={pendencias} avisos={avisos} profissional={profissional} tipoDevolutiva={devolutiva} />
+      <ListaDeNotificacoes pendencias={pendencias} avisos={avisos} conflitos={conflitos} profissional={profissional} tipoDevolutiva={devolutiva} />
     </div>
   );
 }
