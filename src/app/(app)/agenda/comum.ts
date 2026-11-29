@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import type { AtendimentoAgenda } from "@/lib/agenda/dados";
+import type { Filtros, ModoDoFiltro } from "@/lib/agenda/filtros";
 import { ROTULO_SITUACAO } from "@/lib/agenda/guias";
 import { distribuirEmFaixas, type Faixa } from "@/lib/agenda/layout";
 import { CHAVE_FOCO } from "@/lib/agenda/preferencias";
@@ -209,4 +210,28 @@ export function useCorPor(): [CorPor, (v: CorPor) => void] {
     window.dispatchEvent(new Event(EVENTO_COR_POR));
   }
   return [corPor, definir];
+}
+
+/**
+ * Escolhas da agenda que valem enquanto o app estiver aberto: colunas mostradas ou
+ * escondidas à mão e filtros avançados. Sobrevivem à troca de semana, dia e visão (a
+ * agenda é recriada a cada período); zeram ao recarregar a página ou trocar de usuário.
+ * Só em memória: nada fica salvo no navegador.
+ */
+export type EscolhasDaSessao = {
+  /** Colunas que o usuário mostrou (true) ou escondeu (false); as outras seguem o padrão. */
+  colunas: Record<string, boolean>;
+  filtros: Filtros;
+  modoDoFiltro: ModoDoFiltro;
+  ajustarAgenda: boolean;
+};
+
+let escolhasDaSessao: { dono: string; valor: EscolhasDaSessao } | null = null;
+
+export function lerEscolhasDaSessao(dono: string): EscolhasDaSessao | null {
+  return escolhasDaSessao?.dono === dono ? escolhasDaSessao.valor : null;
+}
+
+export function guardarEscolhasDaSessao(dono: string, valor: EscolhasDaSessao) {
+  escolhasDaSessao = { dono, valor };
 }

@@ -15,9 +15,9 @@ import { conflitosDoPaciente, type OutroDoPaciente } from "@/lib/agenda/pessoal"
 import { lerIdNovo, quando as quandoFormatado, type Operacao } from "@/lib/agenda/planejamento";
 import { ProvedorDeAcoes } from "./acoes-da-agenda";
 import { mover } from "./actions";
-import { criarAtendimentos, duplicarAtendimento } from "./actions-novo-atendimento";
+import { criarAtendimentos, desfazerColagem, duplicarAtendimento } from "./actions-novo-atendimento";
 import { ProvedorDeArraste, type AlvoDoArraste } from "./arraste";
-import { agruparPorColuna, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco } from "./comum";
+import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco } from "./comum";
 import type { NovoNoHorario } from "./coluna-clicavel";
 import { ProvedorDoCursor, type Cursor } from "./cursor-da-grade";
 import { FiltrosAvancados, type OpcoesDosFiltros } from "./filtros-avancados";
@@ -33,6 +33,8 @@ import { VisaoLadoALado } from "./visao-lado-a-lado";
 const ESTILO_DO_MAIS = "size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-black/20 transition hover:brightness-110 active:scale-95";
 
 type Props = {
+  /** Usuário logado: as escolhas da sessão (colunas, filtros) são de cada um. */
+  dono: string;
   modo: "semana" | "dia";
   visao: Visao;
   /** Endereço da página atual em cada visão (para o seletor). */
@@ -70,11 +72,23 @@ type Props = {
   coresParaAlternar?: Record<Status, string>;
 };
 
-export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar }: Props) {
-  // Profissionais sem atendimentos no período começam ocultos (podem ser exibidos no menu).
-  const [ocultos, setOcultos] = useState<Set<string>>(
-    () => new Set(pessoal ? [] : profissionais.filter((p) => !atendimentos.some((a) => a.profissionalIds.includes(p.id))).map((p) => p.id)),
-  );
+export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar }: Props) {
+  // Colunas e filtros escolhidos continuam ao trocar de semana, dia ou visão (ver EscolhasDaSessao).
+  const [guardadas] = useState(() => lerEscolhasDaSessao(dono));
+  const [escolhaDeColunas, setEscolhaDeColunas] = useState<Record<string, boolean>>(guardadas?.colunas ?? {});
+  // Profissionais sem atendimentos no período ficam ocultos, salvo se o usuário escolheu
+  // mostrar; quem ele escondeu continua escondido (podem ser exibidos no menu).
+  const ocultos = useMemo(() => {
+    if (pessoal) return new Set<string>();
+    return new Set(
+      profissionais
+        .filter((p) => {
+          const escolha = escolhaDeColunas[p.id];
+          return escolha === undefined ? !atendimentos.some((a) => a.profissionalIds.includes(p.id)) : !escolha;
+        })
+        .map((p) => p.id),
+    );
+  }, [pessoal, profissionais, atendimentos, escolhaDeColunas]);
   // No calendário pessoal, o dia inteiro aparece: com poucos atendimentos, quase tudo ficaria compactado.
   const [compactar, setCompactar] = useState(!pessoal);
   const [mostrarDesmarcados, setMostrarDesmarcados] = useState(!!coresDoStatus);
@@ -93,8 +107,11 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
   const [aviso, setAviso] = useState<{ texto: string; desfazer?: () => void } | null>(null);
   // Calendário pessoal: pergunta antes de mover para um horário com impacto em outro profissional.
   const [confirmacao, setConfirmacao] = useState<{ textos: string[]; aoConfirmar: () => void } | null>(null);
-  // Filtros avançados: não ficam salvos (zeram ao reabrir a agenda).
-  const [filtros, setFiltros] = useState<Filtros>(pacienteFiltrado ? { ...FILTROS_VAZIOS, pacientes: [pacienteFiltrado] } : FILTROS_VAZIOS);
+  // Filtros avançados: valem durante a sessão (zeram ao recarregar). O paciente da URL entra junto.
+  const [filtros, setFiltros] = useState<Filtros>(() => {
+    const f = guardadas?.filtros ?? FILTROS_VAZIOS;
+    return pacienteFiltrado && !f.pacientes.some((p) => p.id === pacienteFiltrado.id) ? { ...f, pacientes: [...f.pacientes, pacienteFiltrado] } : f;
+  });
   // Tirou o paciente do filtro: sai também da URL, senão ele volta na próxima semana.
   const router = useRouter();
   const tirouPaciente = !!pacienteFiltrado && !filtros.pacientes.some((p) => p.id === pacienteFiltrado.id);
@@ -104,9 +121,12 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
     url.searchParams.delete("paciente");
     router.replace(`${url.pathname}${url.search}`, { scroll: false });
   }, [tirouPaciente, router]);
-  const [modoDoFiltro, setModoDoFiltro] = useState<ModoDoFiltro>("esmaecer");
+  const [modoDoFiltro, setModoDoFiltro] = useState<ModoDoFiltro>(guardadas?.modoDoFiltro ?? "esmaecer");
   // Com filtro no modo "esconder": tira colunas sem resultado e condensa as horas sem resultado.
-  const [ajustarAgenda, setAjustarAgenda] = useState(true);
+  const [ajustarAgenda, setAjustarAgenda] = useState(guardadas?.ajustarAgenda ?? true);
+  useEffect(() => {
+    guardarEscolhasDaSessao(dono, { colunas: escolhaDeColunas, filtros, modoDoFiltro, ajustarAgenda });
+  }, [dono, escolhaDeColunas, filtros, modoDoFiltro, ajustarAgenda]);
   const totalDeFiltros = quantosFiltros(filtros);
 
   // Ajustes locais (arraste): a tela muda na hora, sem esperar o servidor. Quando
@@ -224,12 +244,9 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
 
     if (plano.ativo) {
       const antes = plano.mover(a, de, para, alvo);
-      setAviso({
-        texto: `Movido no planejamento para ${quandoFormatado(alvo.dia, alvo.minuto)}` + (para !== de ? ` · ${nomeAbreviado(nomePorId.get(para) ?? "")}` : ""),
-        desfazer: () => {
-          plano.definir(antes);
-          setAviso(null);
-        },
+      oferecerDesfazer(`Movido no planejamento para ${quandoFormatado(alvo.dia, alvo.minuto)}` + (para !== de ? ` · ${nomeAbreviado(nomePorId.get(para) ?? "")}` : ""), () => {
+        plano.definir(antes);
+        setAviso({ texto: "Movimento desfeito." });
       });
       return;
     }
@@ -252,12 +269,9 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
 
     const quando = `${nomeCurtoDoDia(alvo.dia)} ${alvo.dia.slice(8, 10)}/${alvo.dia.slice(5, 7)} ${formatarHora(alvo.minuto)}`;
     const especial = especiais[alvo.dia];
-    setAviso({
-      texto:
-        `Movido para ${quando}` +
-        (para !== de ? ` · ${nomeAbreviado(nomePorId.get(para) ?? "")}` : "") +
-        (semExpediente(especial) ? ` (${especial![0].nome})` : ""),
-      desfazer: async () => {
+    oferecerDesfazer(
+      `Movido para ${quando}` + (para !== de ? ` · ${nomeAbreviado(nomePorId.get(para) ?? "")}` : "") + (semExpediente(especial) ? ` (${especial![0].nome})` : ""),
+      async () => {
         aplicar(original);
         setAviso(null);
         const volta = await mover({ id: a.id, data: a.data, hora: formatarHora(a.inicio), deProfissional: para, paraProfissional: de }).catch(() => ({
@@ -266,16 +280,24 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
         }));
         setAviso({ texto: volta.ok ? "Movimento desfeito." : `Não foi possível desfazer: ${volta.erro}` });
       },
-    });
+    );
+  }
+
+  // Ctrl+Z desfaz a última ação que ofereceu "Desfazer" (mover ou colar), mesmo depois
+  // que o aviso some. Uma vez só: o botão do aviso e o atalho fazem a mesma coisa.
+  const ultimoDesfazer = useRef<(() => void) | null>(null);
+  function oferecerDesfazer(texto: string, desfazer: () => void | Promise<void>) {
+    const umaVez = () => {
+      if (ultimoDesfazer.current !== umaVez) return;
+      ultimoDesfazer.current = null;
+      void desfazer();
+    };
+    ultimoDesfazer.current = umaVez;
+    setAviso({ texto, desfazer: umaVez });
   }
 
   function alternarProfissional(id: string) {
-    setOcultos((atual) => {
-      const novo = new Set(atual);
-      if (novo.has(id)) novo.delete(id);
-      else novo.add(id);
-      return novo;
-    });
+    setEscolhaDeColunas((atual) => ({ ...atual, [id]: ocultos.has(id) }));
   }
 
   function expandirSegmento(escopo: string, s: Segmento) {
@@ -327,14 +349,27 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
     const falha = { ok: false as const, erro: "falha de conexão" };
     const dados = await duplicarAtendimento(origem.id, { data: destino.dia, hora: formatarHora(destino.minuto), profissionalId: destino.profissionalId }).catch(() => falha);
     if (!dados.ok) return setAviso({ texto: `Não foi possível colar: ${dados.erro}` });
+    const antes = plano.operacoes;
     const r = await (plano.ativo ? plano.acoes.criar(dados.novo, dados.exibicao) : criarAtendimentos(dados.novo)).catch(() => falha);
     if (!r.ok) return setAviso({ texto: `Não foi possível colar: ${r.erro}` });
     const quantos = r.quantidade === 1 ? "1 atendimento" : `${r.quantidade} atendimentos`;
-    setAviso({
-      texto:
-        `Colado${plano.ativo ? " no planejamento" : ""}: ${quantos}${origem.paciente ? ` de ${origem.paciente}` : ""} a partir de ${quandoFormatado(destino.dia, destino.minuto)}` +
-        ` · ${nomeAbreviado(nomePorId.get(destino.profissionalId) ?? "")}`,
-    });
+    const ids = "ids" in r ? r.ids : undefined;
+    const texto =
+      `Colado${plano.ativo ? " no planejamento" : ""}: ${quantos}${origem.paciente ? ` de ${origem.paciente}` : ""} a partir de ${quandoFormatado(destino.dia, destino.minuto)}` +
+      ` · ${nomeAbreviado(nomePorId.get(destino.profissionalId) ?? "")}`;
+    if (plano.ativo) {
+      oferecerDesfazer(texto, () => {
+        plano.definir(antes);
+        setAviso({ texto: "Colagem desfeita." });
+      });
+    } else if (ids?.length) {
+      oferecerDesfazer(texto, async () => {
+        setAviso(null);
+        const volta = await desfazerColagem(ids).catch(() => falha);
+        setAviso({ texto: volta.ok ? `Colagem desfeita: ${volta.quantidade === 1 ? "1 atendimento excluído" : `${volta.quantidade} atendimentos excluídos`}.` : `Não foi possível desfazer: ${volta.erro}` });
+        router.refresh();
+      });
+    } else setAviso({ texto });
     if (!plano.ativo) router.refresh();
   }
 
@@ -359,6 +394,12 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
         return;
       }
       if (outroPainel || selecionado) return;
+      if (mod && tecla === "z" && !e.shiftKey) {
+        if (!ultimoDesfazer.current) return;
+        e.preventDefault();
+        ultimoDesfazer.current();
+        return;
+      }
       if (mod && tecla === "v") {
         if (!cursor || !copiado) return;
         e.preventDefault();
@@ -546,7 +587,7 @@ export function AgendaGrade({ modo, visao, urlDaVisao, dias, hoje, profissionais
         semProfissionais={!!pessoal}
         ocultos={ocultos}
         aoAlternar={alternarProfissional}
-        aoMostrarTodos={() => setOcultos(new Set())}
+        aoMostrarTodos={() => setEscolhaDeColunas((atual) => ({ ...atual, ...Object.fromEntries(profissionais.map((p) => [p.id, true])) }))}
         planos={planos}
         tituloDaLegenda={coresPorStatus ? "Status" : "Planos"}
         corPor={corPor}

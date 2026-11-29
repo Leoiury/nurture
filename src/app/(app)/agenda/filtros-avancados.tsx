@@ -1,7 +1,7 @@
 "use client";
 
 // Aba "Filtros avançados" do menu lateral: paciente(s), plano, guia, status, tipo,
-// série/avulso e cadastro do paciente. Os filtros não ficam salvos.
+// série/avulso e cadastro do paciente. Valem durante a sessão (zeram ao recarregar).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Status } from "@/lib/agenda/dados";

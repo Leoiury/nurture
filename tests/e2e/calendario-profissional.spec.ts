@@ -262,6 +262,63 @@ test("exclui direto, e a recepção e o ADM recebem o aviso", async ({ browser, 
   await expect(item.getByRole("button", { name: "Marcar como lido" })).toHaveCount(0);
 });
 
+
+test("lança em vários dias, cola e desfaz com Ctrl+Z, e a recepção vê na agenda completa", async ({ browser, page }) => {
+  const segunda = segundaDaqui(25);
+  const nome = `Paciente Vários Dias Prof ${n}`;
+  const contexto = await browser.newContext({ storageState: { cookies: [], origins: [] }, locale: "pt-BR", timezoneId: "America/Sao_Paulo" });
+  const dele = await contexto.newPage();
+  await entrar(dele);
+  await dele.goto(`/agenda?semana=${segunda}`);
+  await dele.getByRole("button", { name: "Novo atendimento" }).click();
+  await dele.getByRole("menuitem", { name: "Agendar um atendimento" }).click();
+  // Paciente novo, cadastrado ali mesmo (o profissional não escolhe plano).
+  await painelNovo(dele).getByRole("button", { name: "+ Novo" }).click();
+  await painelNovo(dele).getByLabel("Nome do paciente").fill(nome);
+  await painelNovo(dele).getByRole("button", { name: "Cadastrar" }).click();
+  await expect(painelNovo(dele).getByRole("textbox", { name: "Paciente", exact: true })).toHaveValue(nome);
+  const form = painelNovo(dele);
+  await form.getByLabel("Data", { exact: true }).fill(segunda);
+  await form.getByLabel("Início", { exact: true }).fill("08:00");
+  await form.getByRole("button", { name: "+ Outro dia" }).click();
+  await form.getByRole("group", { name: "Dia 2" }).getByLabel("Data do dia 2").fill(somarDias(segunda, 3));
+  await form.getByRole("group", { name: "Dia 2" }).getByLabel("Início do dia 2").fill("16:00");
+  await form.getByRole("button", { name: "Salvar 2 atendimentos" }).click();
+  await expect(form).toBeHidden();
+  await expect(cardDoPaciente(dele, nome)).toHaveCount(2);
+
+  const { data: paciente } = await admin.from("pacientes").select("id").eq("nome", nome).single();
+  const doPaciente = async () =>
+    (await admin.from("atendimentos").select("id, inicio, atendimento_profissionais(profissional_id)").eq("paciente_id", paciente!.id).is("excluido_em", null).order("inicio")).data!;
+  const criados = await doPaciente();
+  expect(criados.map((a) => new Date(a.inicio).getTime())).toEqual([new Date(instante(segunda, "08:00")).getTime(), new Date(instante(somarDias(segunda, 3), "16:00")).getTime()]);
+  for (const a of criados) expect(a.atendimento_profissionais.map((p) => p.profissional_id)).toEqual([eu]);
+
+  // Copia o de segunda, cola na terça às 08:00 e desfaz pelo teclado.
+  await dele.locator(`button[data-atendimento="${criados[0].id}"]`).click();
+  await dele.keyboard.press("Control+c");
+  await dele.keyboard.press("Escape");
+  await expect(painelDetalhes(dele)).toHaveCount(0);
+  const card = dele.locator(`button[data-atendimento="${criados[0].id}"]`);
+  const caixa = (await card.boundingBox())!;
+  const terca = (await dele.locator(`[data-coluna="${somarDias(segunda, 1)}|${eu}"]`).boundingBox())!;
+  await dele.mouse.click(terca.x + terca.width / 2, caixa.y + caixa.height / 2);
+  await expect(dele.locator("[data-cursor]")).toHaveAttribute("data-cursor", new RegExp(`^${somarDias(segunda, 1)}\|${eu}\|`));
+  await dele.keyboard.press("Control+v");
+  await expect(dele.getByRole("status").filter({ hasText: "Colado: 1 atendimento" })).toBeVisible();
+  await expect.poll(async () => (await doPaciente()).length).toBe(3);
+  await dele.keyboard.press("Control+z");
+  await expect(dele.getByRole("status").filter({ hasText: "Colagem desfeita" })).toBeVisible();
+  await expect.poll(async () => (await doPaciente()).length).toBe(2);
+  // Desfazer não gera aviso de exclusão para a equipe.
+  const { count } = await admin.from("notificacoes").select("id", { count: "exact", head: true }).eq("paciente_id", paciente!.id);
+  expect(count).toBe(0);
+  await contexto.close();
+
+  // A recepção/ADM vê os dois na agenda completa.
+  await page.goto(`/agenda?semana=${segunda}`);
+  for (const a of criados) await expect(page.locator(`button[data-atendimento="${a.id}"]`)).toHaveCount(1);
+});
 test("ADM que também atende alterna entre a agenda completa e o próprio calendário", async ({ browser }) => {
   const segunda = segundaDaqui(26);
   await novoAtendimento([eu], segunda, "09:00");

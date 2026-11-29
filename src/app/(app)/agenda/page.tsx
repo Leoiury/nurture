@@ -93,6 +93,7 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
     <div className="flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5">
       <AgendaGrade
         key={dias.join()}
+        dono={usuario?.id ?? ""}
         modo={dia ? "dia" : "semana"}
         visao={visao}
         urlDaVisao={urlDaVisao}

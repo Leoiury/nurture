@@ -142,3 +142,49 @@ test("pelo teclado: seleciona o horário, cola a série copiada, marca com N e a
   await page.keyboard.press("Enter");
   await expect(painelDetalhes(page)).toContainText(paciente!.nome);
 });
+
+test("Ctrl+Z desfaz a colagem inteira, mesmo depois que o aviso some", async ({ page }) => {
+  const dia = tercaDaSemana(4);
+  const { data: prof } = await admin.from("profissionais").insert({ nome: `Zeta Desfazer ${n}` }).select("id").single();
+  profissionais.push(prof!.id);
+  const { data: paciente } = await admin.from("pacientes").insert({ nome: `Paciente Desfazer ${n}` }).select("id, nome").single();
+  const { data: serie } = await admin.from("recorrencias").insert({ frequencia: "semanal", data_inicio: dia, sessoes: 2 }).select("id").single();
+  let primeiro = "";
+  for (const semana of [0, 1]) {
+    const inicio = new Date(`${somarDias(dia, 7 * semana)}T10:00:00-03:00`);
+    const { data: a } = await admin
+      .from("atendimentos")
+      .insert({ paciente_id: paciente!.id, recorrencia_id: serie!.id, inicio: inicio.toISOString(), fim: new Date(inicio.getTime() + 45 * 60000).toISOString() })
+      .select("id")
+      .single();
+    await admin.from("atendimento_profissionais").insert({ atendimento_id: a!.id, profissional_id: prof!.id });
+    primeiro ||= a!.id;
+  }
+  const ativos = async () => (await admin.from("atendimentos").select("id").eq("paciente_id", paciente!.id).is("excluido_em", null)).data!.length;
+
+  await page.goto(`/agenda?dia=${dia}`);
+  await semCompactar(page);
+  const card = page.locator(`button[data-atendimento="${primeiro}"]`);
+  await card.click();
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Escape");
+  await expect(painelDetalhes(page)).toBeHidden();
+  const caixa = (await card.boundingBox())!;
+  await page.mouse.click(caixa.x + caixa.width / 2, caixa.y - 6);
+  await page.keyboard.press("Control+v");
+  const colado = page.getByRole("status").filter({ hasText: "Colado: 2 atendimentos" });
+  await expect(colado).toBeVisible();
+  await expect.poll(ativos).toBe(4);
+
+  // O aviso some sozinho; o Ctrl+Z continua valendo.
+  await expect(colado).toBeHidden({ timeout: 12_000 });
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("status").filter({ hasText: "Colagem desfeita: 2 atendimentos excluídos" })).toBeVisible();
+  await expect.poll(ativos).toBe(2);
+  const { data: excluidos } = await admin.from("atendimentos").select("motivo_exclusao").eq("paciente_id", paciente!.id).not("excluido_em", "is", null);
+  expect(excluidos!.map((a) => a.motivo_exclusao)).toEqual(["Colagem desfeita", "Colagem desfeita"]);
+
+  // Uma vez só: o segundo Ctrl+Z não faz nada.
+  await page.keyboard.press("Control+z");
+  await expect.poll(ativos).toBe(2);
+});

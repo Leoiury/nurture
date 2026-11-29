@@ -79,3 +79,36 @@ test("filtros avançados: valor (só sem valor definido / só com valor)", async
   await menu.getByRole("radio", { name: "Só com valor" }).check();
   await expect(cardDoPaciente(page, nome)).toHaveCount(1);
 });
+
+test("colunas escondidas e filtros continuam ao trocar de visão e de período", async ({ page }) => {
+  await page.goto("/agenda");
+  await expect(page.locator("[data-altura-medida]")).toBeAttached();
+  const menu = page.getByRole("dialog", { name: "Filtros da agenda" });
+  const abrirMenu = () => page.getByRole("button", { name: "Filtros", exact: true }).click();
+
+  await abrirMenu();
+  const daniel = menu.getByRole("switch", { name: "Mostrar Daniel Rocha" });
+  await daniel.uncheck({ force: true });
+  await menu.getByRole("button", { name: /Filtros avançados/ }).click();
+  await menu.getByRole("checkbox", { name: "Atendido" }).check();
+
+  // Trocar de visão e de mês recria a agenda: as escolhas continuam.
+  await menu.getByRole("button", { name: "Voltar aos filtros" }).click();
+  await menu.getByRole("link", { name: /Lado a lado/ }).click();
+  await expect(page).toHaveURL(/visao=lado/);
+  await page.getByRole("link", { name: "Próximo mês" }).click();
+  await expect(page).toHaveURL(/semana=.*visao=lado/);
+  await expect(page.getByRole("status", { name: "Filtros ativos" })).toContainText("1 filtro ativo");
+  await abrirMenu();
+  await expect(menu.getByRole("switch", { name: "Mostrar Daniel Rocha" })).not.toBeChecked();
+  await menu.getByRole("button", { name: /Filtros avançados/ }).click();
+  await expect(menu.getByRole("checkbox", { name: "Atendido" })).toBeChecked();
+
+  // Mostrar de novo também vale nas próximas semanas.
+  await menu.getByRole("switch", { name: "Mostrar Daniel Rocha" }).check({ force: true });
+  await menu.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("link", { name: "Mês anterior" }).click();
+  await expect(page).toHaveURL(/semana=/);
+  await abrirMenu();
+  await expect(menu.getByRole("switch", { name: "Mostrar Daniel Rocha" })).toBeChecked();
+});

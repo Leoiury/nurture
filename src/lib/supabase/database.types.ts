@@ -2468,6 +2468,7 @@ export type Database = {
         Args: { p_id: string }
         Returns: undefined
       }
+      desfazer_colagem: { Args: { p_ids: string[] }; Returns: number }
       desmarcar_atendimentos: {
         Args: {
           p_alcance: Database["public"]["Enums"]["alcance_serie"]

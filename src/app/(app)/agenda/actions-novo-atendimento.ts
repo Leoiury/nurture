@@ -423,3 +423,13 @@ export async function duplicarAtendimento(
     exibicao: { paciente: a.paciente?.nome ?? null, plano: a.plano, tipo: a.tipo?.nome ?? null, corDoTipo: a.tipo?.cor ?? null, area: a.tipo?.area ?? null },
   };
 }
+
+/** Desfaz uma colagem (Ctrl+V): exclui os atendimentos recém-criados por ela. */
+export async function desfazerColagem(ids: string[]): Promise<{ ok: true; quantidade: number } | { ok: false; erro: string }> {
+  if (ids.length === 0) return { ok: false, erro: "Nada para desfazer." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("desfazer_colagem", { p_ids: ids });
+  if (error) return { ok: false, erro: error.message };
+  revalidatePath("/agenda");
+  return { ok: true, quantidade: data };
+}
