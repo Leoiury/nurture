@@ -171,3 +171,6 @@ select criar_atendimentos(
   p_frequencia => 'semanal',
   p_sessoes => 8
 );
+
+-- Dia zero bem no passado: os testes montam a agenda (e as devolutivas) em relação a hoje.
+update parametros set dia_zero = timestamptz '2000-01-01 00:00:00-03';

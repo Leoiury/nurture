@@ -1686,6 +1686,21 @@ export type Database = {
           },
         ]
       }
+      parametros: {
+        Row: {
+          dia_zero: string
+          unico: boolean
+        }
+        Insert: {
+          dia_zero: string
+          unico?: boolean
+        }
+        Update: {
+          dia_zero?: string
+          unico?: boolean
+        }
+        Relationships: []
+      }
       planejamento: {
         Row: {
           atualizado_em: string

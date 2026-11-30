@@ -113,21 +113,27 @@ test("as exclusões dos profissionais viram avisos para a recepção e o ADM, fi
   expect((await a.api.from("notificacoes").select("id")).data).toEqual([]);
 });
 
-test("devolutiva: pendência com faltas em 30 dias ou a cada 15 atendimentos ou 1 mês, e some quando é marcada", async ({ page, browser }) => {
+test("devolutiva: conta a partir da primeira; pendência com faltas em 30 dias, 15 atendimentos ou 1 mês, e some quando é marcada", async ({ page, browser }) => {
   const { data: tipo } = await admin.from("tipos_atendimento").select("id").eq("devolutiva", true).limit(1).single();
   const devolutiva = tipo!.id as string;
   const z = await novoLogin("Devolutiva", "profissional");
 
+  // Sem nenhuma devolutiva: a contagem ainda não começou, mesmo com faltas.
+  const semDevolutiva = await novoPaciente("sem devolutiva");
+  for (const d of [-2, -5, -8]) await atendimento(semDevolutiva.id, z.profissionalId, d, { status: "faltou" });
   // 3 faltas em 30 dias (com 6 atendimentos na janela).
   const tresFaltas = await novoPaciente("tres faltas");
+  await atendimento(tresFaltas.id, z.profissionalId, -12, { status: "atendido", tipoId: devolutiva });
   for (const d of [-2, -5, -8]) await atendimento(tresFaltas.id, z.profissionalId, d, { status: "faltou" });
   for (const d of [-3, -6, -9]) await atendimento(tresFaltas.id, z.profissionalId, d, { status: "atendido" });
   // Atendido 1 vez por semana: bastam 2 faltas.
   const semanal = await novoPaciente("semanal");
+  await atendimento(semanal.id, z.profissionalId, -28, { status: "atendido", tipoId: devolutiva });
   for (const d of [-3, -10]) await atendimento(semanal.id, z.profissionalId, d, { status: "faltou" });
   for (const d of [-17, -24]) await atendimento(semanal.id, z.profissionalId, d, { status: "atendido" });
   // 2 faltas com mais de 5 atendimentos na janela: ainda não.
   const duasFaltas = await novoPaciente("duas faltas");
+  await atendimento(duasFaltas.id, z.profissionalId, -12, { status: "atendido", tipoId: devolutiva });
   for (const d of [-2, -9]) await atendimento(duasFaltas.id, z.profissionalId, d, { status: "faltou" });
   for (const d of [-3, -4, -5, -6]) await atendimento(duasFaltas.id, z.profissionalId, d, { status: "atendido" });
   // 15 atendimentos desde a última devolutiva.
@@ -145,6 +151,7 @@ test("devolutiva: pendência com faltas em 30 dias ou a cada 15 atendimentos ou 
   await expect(item(tresFaltas)).toContainText("3 faltas nos últimos 30 dias");
   await expect(item(semanal)).toContainText("2 faltas nos últimos 30 dias");
   await expect(item(duasFaltas)).toHaveCount(0);
+  await expect(item(semDevolutiva)).toHaveCount(0);
   await expect(item(quinze)).toContainText("15 atendimentos desde a última devolutiva");
   await expect(item(umMes)).toContainText("há mais de 1 mês");
   await expect(item(tresFaltas)).toContainText(z.nome);
