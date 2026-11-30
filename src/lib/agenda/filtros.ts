@@ -1,6 +1,7 @@
 // Filtros avançados da agenda (menu lateral). Dentro de cada grupo, as opções
 // somam (paciente A ou B); entre grupos, valem juntas (plano X e status marcado).
-// Grupo vazio não filtra nada. Não ficam salvos: zeram ao reabrir a agenda.
+// Grupo vazio não filtra nada. Valem durante a sessão (trocar de semana, dia ou visão
+// mantém); zeram ao recarregar a página.
 
 import type { AtendimentoAgenda, Status } from "./dados";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cardDoPaciente, criarAtendimento } from "./ajudantes";
+import { alternar, cardDoPaciente, criarAtendimento } from "./ajudantes";
 
 test("filtros avançados: paciente, esmaecer ou esconder e limpar", async ({ page }) => {
   const n = Date.now();
@@ -34,11 +34,11 @@ test("filtros avançados: paciente, esmaecer ou esconder e limpar", async ({ pag
 
   // Os filtros padrão também estão na aba, e "Limpar filtros" não mexe neles.
   const daniel = menu.getByRole("switch", { name: "Mostrar Daniel Rocha" });
-  await daniel.uncheck({ force: true });
+  await alternar(daniel, false);
   await expect(daniel).not.toBeChecked();
   await menu.getByRole("button", { name: "Limpar filtros" }).click();
   await expect(daniel).not.toBeChecked();
-  await daniel.check({ force: true });
+  await alternar(daniel, true);
   await menu.getByRole("button", { name: `Tirar ${ana} do filtro` }).waitFor({ state: "detached" });
   // De volta ao filtro por paciente, para conferir a barra.
   await menu.getByRole("button", { name: "Adicionar paciente ao filtro" }).click();
@@ -78,4 +78,37 @@ test("filtros avançados: valor (só sem valor definido / só com valor)", async
 
   await menu.getByRole("radio", { name: "Só com valor" }).check();
   await expect(cardDoPaciente(page, nome)).toHaveCount(1);
+});
+
+test("colunas escondidas e filtros continuam ao trocar de visão e de período", async ({ page }) => {
+  await page.goto("/agenda");
+  await expect(page.locator("[data-altura-medida]")).toBeAttached();
+  const menu = page.getByRole("dialog", { name: "Filtros da agenda" });
+  const abrirMenu = () => page.getByRole("button", { name: "Filtros", exact: true }).click();
+
+  await abrirMenu();
+  const daniel = menu.getByRole("switch", { name: "Mostrar Daniel Rocha" });
+  await alternar(daniel, false);
+  await menu.getByRole("button", { name: /Filtros avançados/ }).click();
+  await menu.getByRole("checkbox", { name: "Atendido" }).check();
+
+  // Trocar de visão e de mês recria a agenda: as escolhas continuam.
+  await menu.getByRole("button", { name: "Voltar aos filtros" }).click();
+  await menu.getByRole("link", { name: /Lado a lado/ }).click();
+  await expect(page).toHaveURL(/visao=lado/);
+  await page.getByRole("link", { name: "Próximo mês" }).click();
+  await expect(page).toHaveURL(/semana=.*visao=lado/);
+  await expect(page.getByRole("status", { name: "Filtros ativos" })).toContainText("1 filtro ativo");
+  await abrirMenu();
+  await expect(menu.getByRole("switch", { name: "Mostrar Daniel Rocha" })).not.toBeChecked();
+  await menu.getByRole("button", { name: /Filtros avançados/ }).click();
+  await expect(menu.getByRole("checkbox", { name: "Atendido" })).toBeChecked();
+
+  // Mostrar de novo também vale nas próximas semanas.
+  await alternar(menu.getByRole("switch", { name: "Mostrar Daniel Rocha" }), true);
+  await menu.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("link", { name: "Mês anterior" }).click();
+  await expect(page).toHaveURL(/semana=/);
+  await abrirMenu();
+  await expect(menu.getByRole("switch", { name: "Mostrar Daniel Rocha" })).toBeChecked();
 });

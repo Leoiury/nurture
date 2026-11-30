@@ -80,7 +80,9 @@ test("o card segue o status e o profissional escolhe as próprias cores, sem ver
   await expect(painel.getByText("Plano padrão")).toHaveCount(0);
 
   await page.goto("/conta");
-  const marcado = page.getByRole("region", { name: "Cores do calendário" }).getByRole("radiogroup", { name: "Marcado", exact: true });
+  const cores = page.getByRole("region", { name: "Cores do calendário" });
+  await cores.getByRole("button", { name: "Cor de Marcado" }).click();
+  const marcado = cores.getByRole("radiogroup", { name: "Marcado", exact: true });
   await marcado.getByRole("radio", { name: "Roxo" }).click();
   await expect.poll(async () => (await admin.from("usuarios").select("cores_status").eq("id", usuarioId).single()).data!.cores_status.marcado).toBe("#B39DDB");
   await page.goto(`/agenda?dia=${dia}`);

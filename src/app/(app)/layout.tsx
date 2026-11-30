@@ -2,8 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sair } from "@/lib/auth/actions";
 import { usuarioAtual } from "@/lib/auth/usuario";
+import { AjudaAgendaAntiga } from "./ajuda-agenda-antiga";
 import { NavPrincipal } from "./nav-principal";
-import { carregarSolicitacoes } from "./solicitacoes/dados";
+import { contarNotificacoes } from "./notificacoes/dados";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const usuario = await usuarioAtual();
@@ -22,8 +23,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     );
   }
 
-  // Pedidos à espera de decisão, para a contagem no menu (o profissional não decide).
-  const pendentes = usuario.perfil === "profissional" ? 0 : (await carregarSolicitacoes().catch(() => [])).length;
+  // Pendências e avisos não lidos, para a contagem no menu.
+  const contagem = await contarNotificacoes().catch(() => ({ total: 0, conflitos: 0 }));
 
   return (
     // Altura fixa da janela: as páginas ocupam o espaço restante (a agenda se ajusta a ele).
@@ -34,7 +35,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Link href="/agenda" className="hidden text-lg font-semibold tracking-tight sm:inline">
             Nurture
           </Link>
-          <NavPrincipal perfil={usuario.perfil} pendentes={pendentes} />
+          <NavPrincipal perfil={usuario.perfil} pendentes={contagem.total} />
         </div>
         <div className="flex items-center gap-3 text-sm">
           <Link href="/conta" title="Minha conta" className="hidden text-muted hover:text-foreground sm:inline">
@@ -47,10 +48,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               <path d="M2.8 13.5c.8-2.4 2.8-3.7 5.2-3.7s4.4 1.3 5.2 3.7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
             </svg>
           </Link>
-          {/* Configurações (só ADM) são pouco usadas: só um ícone discreto. */}
-          {usuario.perfil === "adm" && (
+          {/* Configurações (ADM e recepção) são pouco usadas: só um ícone discreto. */}
+          {(usuario.perfil === "adm" || usuario.perfil === "limitado") && (
             <Link
-              href="/configuracoes/planos"
+              href={usuario.perfil === "adm" ? "/configuracoes/planos" : "/configuracoes/tipos"}
               title="Configurações: planos, tipos de atendimento, feriados e recessos, importar agenda, usuários"
               aria-label="Configurações"
               className="rounded-md p-1.5 text-muted/70 hover:bg-background hover:text-foreground"
@@ -73,6 +74,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
       </header>
       <main className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</main>
+      {/* Profissional com conflitos da agenda antiga: pedido de ajuda ao abrir o app. */}
+      {usuario.perfil === "profissional" && <AjudaAgendaAntiga quantidade={contagem.conflitos} />}
     </div>
   );
 }

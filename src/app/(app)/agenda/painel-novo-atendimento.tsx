@@ -16,17 +16,18 @@ import {
   descricaoMensal,
   type Frequencia,
 } from "@/lib/agenda/recorrencia";
-import { hoje as dataDeHoje, nomeCurtoDoDia, partesNoFuso } from "@/lib/agenda/tempo";
+import { hoje as dataDeHoje, nomeCurtoDoDia, partesNoFuso, somarDias } from "@/lib/agenda/tempo";
 import { AREAS, lerValor, valorSugerido } from "@/lib/agenda/valores";
 import { horariosDaSequencia } from "@/lib/agenda/horarios-livres";
 import { atendeOTipo, tipoSugerido } from "@/lib/agenda/tipos";
 import { paraBusca } from "@/lib/pacientes";
 import { useAcoesDaAgenda } from "./acoes-da-agenda";
-import type { Alcance } from "./actions";
+import { previaDoAlcance, type Alcance } from "./actions";
 import {
   buscarHorariosLivres,
   criarPaciente,
   diasEspeciaisNoPeriodo,
+  escalasTemporariasNoPeriodo,
   opcoesDoFormulario,
   verificarConflitos,
   type BuscaDeHorarios,
@@ -57,7 +58,7 @@ export type DadosEdicao = {
 type Props = {
   aoFechar: () => void;
   /** Pré-preenchimento (ex.: ao clicar num horário vazio da grade). */
-  inicial?: { data?: string; hora?: string; profissionalId?: string; pacienteId?: string };
+  inicial?: { data?: string; hora?: string; profissionalId?: string; pacienteId?: string; tipoId?: string };
   /** Se informado, o painel edita este atendimento em vez de criar um novo. */
   edicao?: DadosEdicao;
   /** Avulso, acontecendo agora: entra no calendário e já abre para escrever. */
@@ -90,13 +91,32 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   );
   const [data, setData] = useState(edicao?.data ?? inicial?.data ?? dataDeHoje());
   const [hora, setHora] = useState(edicao?.hora ?? inicial?.hora ?? "");
+  // Na criação: outros dias, cada um com o seu horário (com repetição, cada dia vira uma série).
+  const [outrosDias, setOutrosDias] = useState<{ data: string; hora: string }[]>([]);
   const [duracao, setDuracao] = useState(edicao?.duracaoMin ?? 45);
+  const [outraDuracao, setOutraDuracao] = useState(false);
+  // O que falta para marcar: só aparece depois de tentar salvar.
+  const [tentouSalvar, setTentouSalvar] = useState(false);
+  const mostrarOutraDuracao = outraDuracao || !DURACOES.includes(duracao);
   const [planoId, setPlanoId] = useState<string | null>(edicao?.planoId ?? null);
-  const [tipoId, setTipoId] = useState<string | null>(edicao?.tipoId ?? null);
+  const [tipoId, setTipoId] = useState<string | null>(edicao?.tipoId ?? inicial?.tipoId ?? null);
   const [valor, setValor] = useState(edicao?.valor != null ? String(edicao.valor).replace(".", ",") : "");
   // Digitado à mão (ou já gravado, na edição): trocar o tipo não o substitui.
   const [valorDigitado, setValorDigitado] = useState(!!edicao);
   const [alcance, setAlcance] = useState<Alcance>("este");
+  // Edição em vários: quais atendimentos entram (conferido no banco, com a mesma regra).
+  const [previaDaEdicao, setPreviaDaEdicao] = useState<{ alcance: Alcance; lista: { inicio: string }[] } | null>(null);
+  useEffect(() => {
+    if (!edicao || alcance === "este") return;
+    let ativo = true;
+    previaDoAlcance(edicao.id, alcance)
+      .then((lista) => ativo && setPreviaDaEdicao({ alcance, lista }))
+      .catch(() => ativo && setPreviaDaEdicao({ alcance, lista: [] }));
+    return () => {
+      ativo = false;
+    };
+  }, [edicao, alcance]);
+  const quantidadeNaEdicao = alcance === "este" ? 1 : previaDaEdicao?.alcance === alcance ? previaDaEdicao.lista.length : 1;
   const [status, setStatus] = useState<(typeof STATUS_INICIAIS)[number]["valor"]>("marcado");
   const [observacao, setObservacao] = useState("");
 
@@ -185,15 +205,39 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   );
   // Datas da série que caíram em feriado/recesso e foram puladas (até a última data mantida).
   const puladas = serie?.pularFeriados ? candidatas.filter((d) => bloqueado(d) && d <= (datas.at(-1) ?? d)) : [];
+  // Outros dias (só na criação): as datas de cada um, pela mesma regra de repetição.
+  const comOutrosDias = !edicao && !realizar && outrosDias.length > 0;
+  const datasDosOutros = useMemo(
+    () =>
+      outrosDias.map((d) => {
+        if (!d.data) return [];
+        if (!serie) return [d.data];
+        return serie.pularFeriados ? datasSemBloqueios(d.data, serie.frequencia, serie.fim, bloqueado) : datasDaSerie(d.data, serie.frequencia, serie.fim);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [outrosDias, repetir, frequencia, fimPor, ate, sessoes, pularFeriados, especiais],
+  );
+  // Todas as datas candidatas, para consultar os feriados do período inteiro.
+  const todasCandidatas = useMemo(() => {
+    const extras = outrosDias.flatMap((d) => (!d.data ? [] : serie ? candidatasDaSerie(d.data, serie.frequencia, serie.fim) : [d.data]));
+    return extras.length ? [...candidatas, ...extras].sort() : candidatas;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidatas, outrosDias]);
+
+  function adicionarDia() {
+    const ultimo = outrosDias.at(-1) ?? { data, hora };
+    setOutrosDias([...outrosDias, { data: ultimo.data ? somarDias(ultimo.data, 1) : "", hora }]);
+  }
 
   // Com vários profissionais: um atendimento para cada, juntos ou em sequência (na ordem
   // escolhida), cada um com o tipo que ele atende (o do formulário, se ele atende; senão
   // o sugerido) e o valor da área.
   const separados = !edicao && profissionais.length > 1;
   const sequencia = separados && emSequencia;
-  const itensDaSequencia = useMemo(() => {
-    if (!separados || !hora || !opcoes) return [];
-    const horas = sequencia ? horariosDaSequencia(hora, duracao, profissionais.length) : profissionais.map(() => hora);
+  /** Um atendimento para cada profissional, a partir de um horário (juntos ou em sequência). */
+  function itensPara(inicio: string) {
+    if (!separados || !inicio || !opcoes) return [];
+    const horas = sequencia ? horariosDaSequencia(inicio, duracao, profissionais.length) : profissionais.map(() => inicio);
     if (!horas) return [];
     const doFormulario = opcoes.tipos.find((t) => t.id === tipoId);
     return profissionais.map((id, i) => {
@@ -201,14 +245,16 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
         doFormulario && atendeOTipo(doFormulario, id) ? doFormulario.id : (tipoSugerido(opcoes.profissionais.find((p) => p.id === id), opcoes.tipos) ?? tipoId);
       return { profissionalId: id, hora: horas[i], tipo: opcoes.tipos.find((t) => t.id === tipo) ?? null };
     });
-  }, [separados, sequencia, hora, duracao, profissionais, tipoId, opcoes]);
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const itensDaSequencia = useMemo(() => itensPara(hora), [separados, sequencia, hora, duracao, profissionais, tipoId, opcoes]);
 
-  // Feriados e recessos do período das datas candidatas.
+  // Feriados e recessos do período das datas candidatas (de todos os dias).
   useEffect(() => {
-    if (!candidatas.length) return;
+    if (!todasCandidatas.length) return;
     let ativo = true;
     const t = setTimeout(() => {
-      diasEspeciaisNoPeriodo(candidatas[0], candidatas.at(-1)!)
+      diasEspeciaisNoPeriodo(todasCandidatas[0], todasCandidatas.at(-1)!)
         .then((r) => {
           if (ativo) setEspeciais(r);
         })
@@ -218,7 +264,27 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
       ativo = false;
       clearTimeout(t);
     };
-  }, [candidatas]);
+  }, [todasCandidatas]);
+
+  // Profissional com a escala alterada no período (férias, outro horário): aviso, sem bloquear.
+  const [temporarias, setTemporarias] = useState<Awaited<ReturnType<typeof escalasTemporariasNoPeriodo>>>([]);
+  useEffect(() => {
+    if (!todasCandidatas.length || !profissionais.length) return;
+    let ativo = true;
+    const t = setTimeout(() => {
+      escalasTemporariasNoPeriodo(profissionais, todasCandidatas[0], todasCandidatas.at(-1)!)
+        .then((r) => {
+          if (ativo) setTemporarias(r);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      ativo = false;
+      clearTimeout(t);
+    };
+  }, [todasCandidatas, profissionais]);
+  const temporariasNasDatas =
+    todasCandidatas.length && profissionais.length ? temporarias.filter((t) => profissionais.includes(t.profissionalId) && todasCandidatas.some((d) => t.inicio <= d && d <= t.fim)) : [];
 
   // Conflitos: consulta o banco um instante depois da última mudança nos campos.
   useEffect(() => {
@@ -227,16 +293,20 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
       // Na edição, o próprio atendimento (e a série, se o alcance for além dele) não conta.
       const ignorar = edicao ? { id: edicao.id, recorrenciaId: alcance === "este" ? null : edicao.recorrenciaId } : undefined;
       // Com vários: cada atendimento no seu horário, só com o seu profissional.
-      const consultas = separados
-        ? itensDaSequencia.map((i) => verificarConflitos({ data, hora: i.hora, duracaoMin: duracao, serie, profissionais: [i.profissionalId], pacienteId }))
-        : [verificarConflitos({ data, hora, duracaoMin: duracao, serie, profissionais, pacienteId, ignorar })];
+      // Outros dias: as mesmas consultas, cada dia no seu horário.
+      const dias = [{ data, hora }, ...(edicao || realizar ? [] : outrosDias.filter((d) => d.data && d.hora))];
+      const consultas = dias.flatMap((d) =>
+        separados
+          ? itensPara(d.hora).map((i) => verificarConflitos({ data: d.data, hora: i.hora, duracaoMin: duracao, serie, profissionais: [i.profissionalId], pacienteId }))
+          : [verificarConflitos({ data: d.data, hora: d.hora, duracaoMin: duracao, serie, profissionais, pacienteId, ignorar })],
+      );
       Promise.all(consultas)
         .then((r) => setConflitos(r.flat().sort((a, b) => a.inicio.localeCompare(b.inicio))))
         .catch(() => setConflitos([]));
     }, 400);
     return () => clearTimeout(temporizador);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, hora, duracao, repetir, frequencia, fimPor, ate, sessoes, pularFeriados, profissionais, pacienteId, alcance, separados, itensDaSequencia]);
+  }, [data, hora, duracao, repetir, frequencia, fimPor, ate, sessoes, pularFeriados, profissionais, pacienteId, alcance, separados, itensDaSequencia, outrosDias]);
 
   const paciente = opcoes?.pacientes.find((p) => p.id === pacienteId) ?? null;
   const sugestoes = useMemo(() => {
@@ -292,12 +362,14 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   const planoMudou = !!pacienteId && !!planoId && planoId !== planoInicial;
   const podeTornarPadrao = planoMudou && planoId !== planoDoPaciente;
   // O perfil profissional não mexe nos valores: dos ajustes, só o plano padrão.
+  // Sem valores: profissional e recepção. Sem plano (e só os conflitos do paciente): só o profissional.
   const semValores = !!opcoes?.semValores;
-  const perguntarPlano = planoMudou && !semValores;
+  const ehDoProfissional = !!opcoes?.profissional;
+  const perguntarPlano = planoMudou && !ehDoProfissional;
   const valorAtual = lerValor(valor);
   const perguntarValor = !semValores && !!edicao && !Number.isNaN(valorAtual) && valorAtual !== edicao.valor;
   // Paciente com atendimento no horário: o profissional confirma antes de marcar.
-  const conflitosDoPaciente = semValores ? conflitos.filter((c) => c.tipo === "paciente") : [];
+  const conflitosDoPaciente = ehDoProfissional ? conflitos.filter((c) => c.tipo === "paciente") : [];
   const tipoAtual = opcoes?.tipos.find((t) => t.id === tipoId) ?? null;
   const segmento = tipoAtual ? (AREAS.find((a) => a.valor === tipoAtual.area)?.rotulo ?? tipoAtual.nome) : "sem tipo";
 
@@ -319,17 +391,29 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
     // Com a pergunta do valor, ela decide o alcance do valor (o resto da série mantém o seu).
     const valorSoNeste = perguntarValor && alcance !== "este";
     const novo = { ...comuns, serie, status, observacao: observacao.trim() };
-    const resultado = await (separados
+    // Cada dia (o principal e os outros): um atendimento, ou um com cada profissional.
+    const dias = [{ data, hora }, ...(comOutrosDias ? outrosDias : [])];
+    const lote = dias.flatMap((d) =>
+      separados
+        ? itensPara(d.hora).map((i) => ({
+            novo: {
+              ...novo,
+              data: d.data,
+              profissionais: [i.profissionalId],
+              hora: i.hora,
+              tipoId: i.tipo?.id ?? null,
+              // Valor digitado vale para todos; senão, o do plano para a área de cada tipo.
+              valor: valorDigitado ? valorNumero : valorSugerido(plano, i.tipo?.area),
+            },
+            exibicao: { ...exibicao, tipo: i.tipo?.nome ?? null, corDoTipo: i.tipo?.cor ?? null, area: i.tipo?.area ?? null },
+          }))
+        : [{ novo: { ...novo, data: d.data, hora: d.hora }, exibicao: { ...exibicao, area: tipoAtual?.area ?? null } }],
+    );
+    // Todos de uma vez: entram juntos ou nenhum.
+    const resultado = await (separados || comOutrosDias
       ? acoes.criarEmSequencia(
-          itensDaSequencia.map((i) => ({
-            ...novo,
-            profissionais: [i.profissionalId],
-            hora: i.hora,
-            tipoId: i.tipo?.id ?? null,
-            // Valor digitado vale para todos; senão, o do plano para a área de cada tipo.
-            valor: valorDigitado ? valorNumero : valorSugerido(plano, i.tipo?.area),
-          })),
-          itensDaSequencia.map((i) => ({ ...exibicao, tipo: i.tipo?.nome ?? null, corDoTipo: i.tipo?.cor ?? null, area: i.tipo?.area ?? null })),
+          lote.map((i) => i.novo),
+          lote.map((i) => i.exibicao),
         )
       : edicao
       ? acoes.editar({ ...comuns, id: edicao.id, alcance, valorSoNeste }, { ...exibicao, area: tipoAtual?.area ?? null })
@@ -373,8 +457,11 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
     { rotulo: "Selecionar horário", ok: !!hora },
     ...(realizar === "anamnese" ? [{ rotulo: "Selecionar tipo", ok: !!tipoAtual }] : []),
   ];
+  // Outros dias: todos com data, horário e ao menos uma data na repetição.
+  const outrosProntos = !comOutrosDias || outrosDias.every((d, i) => d.data && d.hora && datasDosOutros[i]?.length > 0 && (!separados || itensPara(d.hora).length > 0));
+  const totalACriar = (datas.length + (comOutrosDias ? datasDosOutros.reduce((s, l) => s + l.length, 0) : 0)) * (separados ? profissionais.length : 1);
   const podeSalvar =
-    requisitos.every((r) => r.ok) && datas.length > 0 && !salvando && (!separados || itensDaSequencia.length > 0);
+    requisitos.every((r) => r.ok) && datas.length > 0 && !salvando && (!separados || itensDaSequencia.length > 0) && outrosProntos;
 
   return (
     <>
@@ -405,6 +492,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!podeSalvar) return setTentouSalvar(true);
               void salvar();
             }}
           >
@@ -434,7 +522,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                           </span>
                         </label>
                       )}
-                      {!semValores && <label className="flex cursor-pointer items-start gap-2">
+                      {!ehDoProfissional && <label className="flex cursor-pointer items-start gap-2">
                         <input type="checkbox" checked={planoNosFuturos} onChange={(e) => setPlanoNosFuturos(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
                         <span>
                           Passar os atendimentos futuros de {pacienteAtual?.nome} para esse plano
@@ -468,7 +556,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </section>
               ) : (
                 <>
-              {!edicao && <ListaDeRequisitos itens={requisitos} />}
+              {!edicao && tentouSalvar && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} />}
 
               {/* Paciente */}
               <Campo rotulo="Paciente" id="campo-paciente">
@@ -514,7 +602,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 {cadastrandoPaciente && (
                   <CadastroRapido
                     nomeInicial={paciente ? "" : busca}
-                    planos={semValores ? [] : opcoes.planos}
+                    planos={ehDoProfissional ? [] : opcoes.planos}
                     aoCancelar={() => setCadastrandoPaciente(false)}
                     aoCriar={(novo) => {
                       setOpcoes({ ...opcoes, pacientes: [...opcoes.pacientes, novo].sort((a, b) => a.nome.localeCompare(b.nome)) });
@@ -547,7 +635,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     );
                   })}
                 </div>
-                {!realizar && !(edicao && semValores) && <select id="campo-profissional" value="" onChange={(e) => adicionarProfissional(e.target.value)} className={entrada}>
+                {!realizar && !(edicao && ehDoProfissional) && <select id="campo-profissional" value="" onChange={(e) => adicionarProfissional(e.target.value)} className={entrada}>
                   <option value="">{edicao ? "Trocar de profissional" : profissionais.length ? "+ Adicionar outro profissional" : "Escolher profissional…"}</option>
                   {opcoes.profissionais
                     .filter((p) => !profissionais.includes(p.id))
@@ -584,6 +672,39 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </Campo>
               </div>
 
+              {/* Outros dias: cada um com o seu horário; com repetição, cada dia vira uma série. */}
+              {!edicao && !realizar && (
+                <section aria-label="Outros dias" className="-mt-2 flex flex-col gap-2">
+                  {outrosDias.map((d, i) => {
+                    const n = i + 2;
+                    const mudar = (campo: "data" | "hora", valor: string) => setOutrosDias(outrosDias.map((x, j) => (j === i ? { ...x, [campo]: valor } : x)));
+                    return (
+                      <div key={i} role="group" aria-label={`Dia ${n}`} className="grid grid-cols-[1fr_1fr_auto] items-center gap-3">
+                        <input type="date" aria-label={`Data do dia ${n}`} value={d.data} onChange={(e) => mudar("data", e.target.value)} required className={entrada} />
+                        <input type="time" aria-label={`Início do dia ${n}`} step={900} value={d.hora} onChange={(e) => mudar("hora", e.target.value)} required className={entrada} />
+                        <button
+                          type="button"
+                          onClick={() => setOutrosDias(outrosDias.filter((_, j) => j !== i))}
+                          aria-label={`Tirar o dia ${n}`}
+                          className="rounded-full px-2 py-1 text-muted hover:bg-black/[0.05] hover:text-danger"
+                        >
+                          ✕
+                        </button>
+                        {d.data && (
+                          <span className="col-span-3 -mt-1.5 text-[11px] text-muted">
+                            {dataCurta(d.data)}
+                            {repetir && datasDosOutros[i] && ` · ${datasDosOutros[i].length} atendimento${datasDosOutros[i].length === 1 ? "" : "s"}`}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <button type="button" onClick={adicionarDia} className="self-start text-sm font-medium text-accent hover:underline">
+                    + Outro dia
+                  </button>
+                </section>
+              )}
+
               {separados && (
                 <section aria-label={sequencia ? "Sequência" : "Atendimentos"} className="-mt-2 flex flex-col gap-1 rounded-xl bg-black/[0.03] px-3 py-2 text-sm">
                   {itensDaSequencia.length === 0 ? (
@@ -619,14 +740,23 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setDuracao(d)}
-                      aria-pressed={duracao === d}
-                      className={`rounded-full px-3 py-1.5 text-sm ${duracao === d ? "bg-accent text-white" : "bg-black/[0.04] hover:bg-black/[0.07]"}`}
+                      onClick={() => {
+                        setDuracao(d);
+                        setOutraDuracao(false);
+                      }}
+                      aria-pressed={!mostrarOutraDuracao && duracao === d}
+                      className={`rounded-full px-3 py-1.5 text-sm ${!mostrarOutraDuracao && duracao === d ? "bg-accent text-white" : "bg-black/[0.04] hover:bg-black/[0.07]"}`}
                     >
                       {d}
                     </button>
                   ))}
-                  <input
+                  {/* Outra duração: o campo só aparece quando escolhida (ou quando o plano já traz outra). */}
+                  {!mostrarOutraDuracao && (
+                    <button type="button" onClick={() => setOutraDuracao(true)} className="rounded-full bg-black/[0.04] px-3 py-1.5 text-sm hover:bg-black/[0.07]">
+                      Outra
+                    </button>
+                  )}
+                  {mostrarOutraDuracao && <input
                     id="campo-duracao"
                     type="number"
                     min={5}
@@ -636,13 +766,14 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     onChange={(e) => setDuracao(Number(e.target.value))}
                     className={`${entradaBase} w-24`}
                     aria-label="Duração em minutos"
-                  />
+                    autoFocus={outraDuracao}
+                  />}
                 </div>
               </Campo>
 
               {/* Plano, tipo e valor */}
               <div className="grid grid-cols-2 gap-3">
-                {!semValores && <Campo rotulo="Plano" id="campo-plano">
+                {!ehDoProfissional && <Campo rotulo="Plano" id="campo-plano">
                   <select id="campo-plano" value={planoId ?? ""} onChange={(e) => escolherPlano(e.target.value || null)} className={entrada}>
                     <option value="">—</option>
                     {opcoes.planos
@@ -753,9 +884,15 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </Campo>
               )}
 
-              {/* Na criação: repetição. Na edição de uma série: a quais atendimentos aplicar. */}
+              {/* Na criação: repetição. Na edição: a quais atendimentos do paciente aplicar. */}
               {edicao ? (
-                <AlcanceDaEdicao serie={edicao.serie} valor={alcance} aoMudar={setAlcance} />
+                <AlcanceDaEdicao
+                  edicao={edicao}
+                  profissional={opcoes.profissionais.find((p) => p.id === edicao.profissionais[0])?.nome ?? null}
+                  valor={alcance}
+                  aoMudar={setAlcance}
+                  previa={previaDaEdicao?.alcance === alcance ? previaDaEdicao.lista : null}
+                />
               ) : realizar ? null : (
               <section className="flex flex-col gap-3 rounded-2xl bg-black/[0.03] p-4">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -836,6 +973,18 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </p>
               )}
 
+              {temporariasNasDatas.length > 0 && opcoes && (
+                <p role="note" aria-label="Escala alterada" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                  {temporariasNasDatas
+                    .map(
+                      (t) =>
+                        `${nomeAbreviado(opcoes.profissionais.find((p) => p.id === t.profissionalId)?.nome ?? "")}: ${t.motivo} (${dataCurta(t.inicio)} a ${dataCurta(t.fim)}${t.semHorario ? ", não atende" : ", escala alterada"})`,
+                    )
+                    .join(" · ")}
+                  {" — dá para marcar mesmo assim."}
+                </p>
+              )}
+
               {conflitos.length > 0 && (
                 <section className="flex flex-col gap-1 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200" aria-live="polite">
                   <p className="font-medium">Atenção: {conflitos.length === 1 ? "há 1 conflito" : `há ${conflitos.length} conflitos`} (dá para salvar mesmo assim)</p>
@@ -860,7 +1009,19 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
               <button type="button" onClick={confirmando ? () => setConfirmando(false) : aoFechar} className={botaoSecundario}>
                 {confirmando ? "Voltar" : "Cancelar"}
               </button>
-              <button type="submit" disabled={!podeSalvar} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={salvando}
+                // Falta algo: fica apagado, mas clicável (o clique mostra o que falta).
+                data-incompleto={podeSalvar ? undefined : ""}
+                onClick={(e) => {
+                  // Antes da validação do navegador: mostra a lista do que falta.
+                  if (podeSalvar) return;
+                  e.preventDefault();
+                  setTentouSalvar(true);
+                }}
+                className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50 data-[incompleto]:opacity-50"
+              >
                 {salvando
                   ? "Salvando…"
                   : confirmando
@@ -868,11 +1029,11 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     : realizar
                     ? realizar === "anamnese" ? "Iniciar anamnese" : "Iniciar atendimento"
                     : edicao
-                    ? quantidadeNaEdicao(edicao, alcance) > 1
-                      ? `Salvar ${quantidadeNaEdicao(edicao, alcance)} atendimentos`
+                    ? quantidadeNaEdicao > 1
+                      ? `Salvar ${quantidadeNaEdicao} atendimentos`
                       : "Salvar alterações"
-                    : datas.length * (separados ? profissionais.length : 1) > 1
-                      ? `Salvar ${datas.length * (separados ? profissionais.length : 1)} atendimentos`
+                    : totalACriar > 1
+                      ? `Salvar ${totalACriar} atendimentos`
                       : "Salvar"}
               </button>
             </div>
@@ -1016,31 +1177,69 @@ export function CadastroRapido({
   );
 }
 
-/** Quantos atendimentos uma edição atinge, conforme o alcance escolhido. */
-function quantidadeNaEdicao(edicao: DadosEdicao, alcance: Alcance): number {
-  if (!edicao.serie || alcance === "este") return 1;
-  return alcance === "seguintes" ? edicao.serie.seguintes : edicao.serie.total;
-}
+const diaLongo = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
+const dataDaPrevia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "2-digit" });
 
-function AlcanceDaEdicao({ serie, valor, aoMudar }: { serie: DadosEdicao["serie"]; valor: Alcance; aoMudar: (a: Alcance) => void }) {
-  if (!serie || serie.total <= 1) return null;
+/**
+ * A quais atendimentos aplicar a edição (com ou sem série): só este; todos do paciente no
+ * mesmo dia da semana e horário (todos mudam de data e horário igualmente); ou este e todos
+ * os próximos do paciente (data e horário mudam só neste). Os dois últimos: de agora em
+ * diante e com o mesmo profissional; mostra quais atendimentos entram.
+ */
+function AlcanceDaEdicao({
+  edicao,
+  profissional,
+  valor,
+  aoMudar,
+  previa,
+}: {
+  edicao: DadosEdicao;
+  profissional: string | null;
+  valor: Alcance;
+  aoMudar: (a: Alcance) => void;
+  previa: { inicio: string }[] | null;
+}) {
+  const dia = diaLongo.format(new Date(`${edicao.data}T12:00:00Z`));
+  const quando = `${dia === "sábado" || dia === "domingo" ? "todo" : "toda"} ${dia} às ${edicao.hora}`;
+  const com = profissional ? ` com ${nomeAbreviado(profissional)}` : "";
   const opcoes: [Alcance, string][] = [
     ["este", "Só este atendimento"],
-    ["seguintes", `Este e os próximos (${serie.seguintes})`],
-    ["todos", `Todos da série (${serie.total})`],
+    ["mesmo_horario", `Todos de ${edicao.pacienteNome} ${quando}${com}`],
+    ["proximos_do_paciente", `Este e todos os próximos de ${edicao.pacienteNome}${com}`],
   ];
+  const MOSTRAR = 8;
   return (
     <fieldset className="flex flex-col gap-1.5 rounded-2xl bg-black/[0.03] p-4 text-sm">
       <legend className="sr-only">Aplicar a</legend>
-      <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Este atendimento faz parte de uma série. Aplicar a:</p>
+      <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Aplicar a</p>
       {opcoes.map(([v, rotulo]) => (
-        <label key={v} className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="alcance-edicao" checked={valor === v} onChange={() => aoMudar(v)} className="accent-[var(--accent)]" />
+        <label key={v} className="flex cursor-pointer items-start gap-2">
+          <input type="radio" name="alcance-edicao" checked={valor === v} onChange={() => aoMudar(v)} className="mt-0.5 accent-[var(--accent)]" />
           {rotulo}
         </label>
       ))}
       {valor !== "este" && (
-        <p className="mt-1 text-xs text-muted">Data e horário são deslocados igualmente em todos (ex.: de terça 10:30 para quinta 14:00).</p>
+        <div role="status" aria-label="Atendimentos atingidos" className="mt-1 flex flex-col gap-1 text-xs">
+          <p className="text-muted">
+            {valor === "mesmo_horario"
+              ? "Data e horário mudam igualmente em todos (ex.: de terça 10:30 para quinta 14:00)."
+              : "Paciente, plano, tipo, valor e profissional mudam em todos; data e horário, só neste."}
+          </p>
+          {previa ? (
+            <p>
+              <span className="font-medium">{previa.length === 1 ? "1 atendimento" : `${previa.length} atendimentos`} (só de agora em diante): </span>
+              <span className="text-muted first-letter:uppercase">
+                {previa
+                  .slice(0, MOSTRAR)
+                  .map((x) => dataDaPrevia.format(new Date(x.inicio)).replace(",", ""))
+                  .join(" · ")}
+                {previa.length > MOSTRAR && ` · e mais ${previa.length - MOSTRAR}`}
+              </span>
+            </p>
+          ) : (
+            <p className="text-muted">Conferindo…</p>
+          )}
+        </div>
       )}
     </fieldset>
   );

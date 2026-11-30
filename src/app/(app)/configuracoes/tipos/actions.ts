@@ -1,5 +1,6 @@
 "use server";
 
+import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { revalidatePath } from "next/cache";
 import { AREAS, type Area } from "@/lib/agenda/valores";
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +53,7 @@ export async function salvarTipo(t: DadosDoTipo): Promise<Resultado> {
 /** Só tipos sem uso podem ser excluídos; os em uso são desativados (o histórico continua certo). */
 export async function excluirTipo(id: string): Promise<Resultado> {
   const supabase = await createClient();
-  const { count } = await supabase.from("atendimentos").select("id", { count: "exact", head: true }).eq("tipo_id", id);
+  const { count } = await supabase.from(ATENDIMENTOS_SEM_VALOR).select("id", { count: "exact", head: true }).eq("tipo_id", id);
   if ((count ?? 0) > 0) return { ok: false, erro: "Tipo em uso: desative em vez de excluir." };
   const { error } = await supabase.from("tipos_atendimento").delete().eq("id", id);
   if (error) return { ok: false, erro: "Não foi possível excluir." };

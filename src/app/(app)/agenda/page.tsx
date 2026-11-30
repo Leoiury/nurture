@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { coresDoStatus } from "@/lib/agenda/cores";
-import { carregarAgenda, carregarAtendimentosCitados, carregarLembretes } from "@/lib/agenda/dados";
+import { carregarAgenda, carregarAtendimentosCitados, carregarEscalas, carregarLembretes } from "@/lib/agenda/dados";
+import { escalaNaData, temporariaNaData } from "@/lib/agenda/escala";
 import { separarCalendarioPessoal } from "@/lib/agenda/pessoal";
 import { sobreAtendimento, type Operacao } from "@/lib/agenda/planejamento";
 import { ehDataValida, hoje, inicioDaSemana, partesNoFuso, somarDias } from "@/lib/agenda/tempo";
 import { lerVisao, sufixoDaVisao, type Visao } from "@/lib/agenda/visao";
-import { ehAdm as usuarioEhAdm, usuarioAtual } from "@/lib/auth/usuario";
+import { ehGestao, semValores, usuarioAtual } from "@/lib/auth/usuario";
 import { createClient } from "@/lib/supabase/server";
 import { AgendaGrade } from "./agenda-grade";
+import type { TemporariasDaGrade } from "./escala-temporaria-na-grade";
 import { Navegacao } from "./navegacao";
 
 export const metadata: Metadata = { title: "Agenda · Nurture" };
@@ -33,9 +35,10 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   // Filtro por paciente vindo de fora (ex.: "Próximos atendimentos", na tela de atendimento).
   const pacienteDaUrl = typeof params.paciente === "string" && /^[0-9a-f-]{36}$/i.test(params.paciente) ? params.paciente : null;
   const pacienteFiltrado = pacienteDaUrl ? (await supabase.from("pacientes").select("id, nome").eq("id", pacienteDaUrl).maybeSingle()).data : null;
-  const ehAdm = await usuarioEhAdm();
+  // Planejamento: ADM e recepção.
+  const gestao = await ehGestao();
   const noPlanejamento = params.planejamento === "1";
-  if (noPlanejamento && !ehAdm) redirect("/agenda");
+  if (noPlanejamento && !gestao) redirect("/agenda");
 
   const semana = Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
   const [{ profissionais: todosOsProfissionais, atendimentos: daSemana, especiais }, rascunho, lembretes] = await Promise.all([
@@ -50,6 +53,16 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
   const atendimentos = cores ? (calendario?.meus ?? daSemana).map((a) => ({ ...a, plano: null, corDoStatus: cores[a.status] })) : (calendario?.meus ?? daSemana);
   const profissionais = pessoal ? todosOsProfissionais.filter((p) => p.id === usuario?.profissionalId) : todosOsProfissionais;
   const operacoes = (rascunho?.data?.operacoes ?? []) as unknown as Operacao[];
+
+  // Alterações temporárias da escala (férias, outro horário) nos dias da semana exibida.
+  const escalas = await carregarEscalas(profissionais.map((p) => p.id));
+  const temporarias: TemporariasDaGrade = {};
+  for (const p of profissionais) {
+    for (const d of semana) {
+      const t = temporariaNaData(escalas.get(p.id), d);
+      if (t) temporarias[`${d}|${p.id}`] = { motivo: t.motivo, intervalos: escalaNaData(escalas.get(p.id), d, especiais[d]) };
+    }
+  }
 
   // No planejamento, os atendimentos citados pelo rascunho podem estar em outra semana
   // (movidos para esta, ou de uma série alterada): entram na base da simulação.
@@ -93,6 +106,9 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
     <div className="flex min-h-0 flex-1 flex-col px-3 py-3 sm:px-5">
       <AgendaGrade
         key={dias.join()}
+        dono={usuario?.id ?? ""}
+        temporarias={temporarias}
+        semValores={await semValores()}
         modo={dia ? "dia" : "semana"}
         visao={visao}
         urlDaVisao={urlDaVisao}
@@ -104,9 +120,10 @@ export default async function AgendaPage({ searchParams }: PageProps<"/agenda">)
         lembretes={lembretes}
         pessoal={calendario ? { outros: calendario.outros } : undefined}
         coresDoStatus={cores}
+        coresParaAlternar={soPessoal ? undefined : coresDoStatus(usuario?.coresStatus)}
         pacienteFiltrado={pacienteFiltrado}
         planejamento={noPlanejamento ? { operacoes, base, urlSair: url(visao, false) } : undefined}
-        urlDoPlanejamento={ehAdm && !noPlanejamento && !pessoal ? url(visao, true) : undefined}
+        urlDoPlanejamento={gestao && !noPlanejamento && !pessoal ? url(visao, true) : undefined}
         meuProfissional={usuario?.profissionalId && usuario.perfil !== "limitado" && !noPlanejamento ? usuario.profissionalId : undefined}
         alternarCalendario={podeAlternar ? (pessoal ? { href: url("empilhada", false), rotulo: "Agenda completa" } : { href: url("pessoal", false), rotulo: "Meu calendário" }) : undefined}
         navegacao={<Navegacao referencia={referencia} dia={dia} hoje={dataHoje} visao={visao} planejamento={noPlanejamento} paciente={pacienteFiltrado?.id} />}

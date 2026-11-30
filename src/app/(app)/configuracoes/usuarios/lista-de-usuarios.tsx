@@ -19,15 +19,16 @@ export type UsuarioDaLista = {
 
 type Profissional = { id: string; nome: string };
 
-export const ROTULO_PERFIL: Record<Perfil, string> = { adm: "Administrador", limitado: "Limitado", profissional: "Profissional" };
+export const ROTULO_PERFIL: Record<Perfil, string> = { adm: "Administrador", limitado: "Recepção", profissional: "Profissional" };
 export const DESCRICAO_PERFIL: Record<Perfil, string> = {
-  limitado: "Agenda e pacientes; vê profissionais, sem alterar cadastros.",
+  limitado: "Tudo do administrador, menos o financeiro; não vê valores e não mexe em administradores.",
   profissional: "Os próprios atendimentos e os pacientes; nunca vê valores. Precisa de um profissional vinculado.",
   adm: "Tudo, inclusive configurações, planejamento, importação e usuários.",
 };
 const dataHora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export function ListaDeUsuarios({ usuarios, profissionais, euId }: { usuarios: UsuarioDaLista[]; profissionais: Profissional[]; euId: string }) {
+/** `podeAdm`: quem vê é ADM. A recepção não edita nem cria administradores. */
+export function ListaDeUsuarios({ usuarios, profissionais, euId, podeAdm }: { usuarios: UsuarioDaLista[]; profissionais: Profissional[]; euId: string; podeAdm: boolean }) {
   const [editando, setEditando] = useState<UsuarioDaLista | "novo" | null>(null);
   const [senha, setSenha] = useState<{ email: string; senha: string } | null>(null);
 
@@ -47,7 +48,9 @@ export function ListaDeUsuarios({ usuarios, profissionais, euId }: { usuarios: U
             <button
               type="button"
               onClick={() => setEditando(u)}
-              className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-background ${u.ativo ? "" : "opacity-60"}`}
+              disabled={!podeAdm && u.perfil === "adm"}
+              title={!podeAdm && u.perfil === "adm" ? "Só um administrador altera outro administrador." : undefined}
+              className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-background disabled:cursor-default disabled:hover:bg-transparent ${u.ativo ? "" : "opacity-60"}`}
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">
@@ -71,6 +74,7 @@ export function ListaDeUsuarios({ usuarios, profissionais, euId }: { usuarios: U
           key={editando === "novo" ? "novo" : editando.id}
           usuario={editando === "novo" ? null : editando}
           profissionais={profissionais}
+          podeAdm={podeAdm}
           aoFechar={() => setEditando(null)}
           aoGerarSenha={(email, s) => setSenha({ email, senha: s })}
         />
@@ -114,11 +118,12 @@ const entrada =
 type PainelProps = {
   usuario: UsuarioDaLista | null;
   profissionais: Profissional[];
+  podeAdm: boolean;
   aoFechar: () => void;
   aoGerarSenha: (email: string, senha: string) => void;
 };
 
-function PainelDoUsuario({ usuario: u, profissionais, aoFechar, aoGerarSenha }: PainelProps) {
+function PainelDoUsuario({ usuario: u, profissionais, podeAdm, aoFechar, aoGerarSenha }: PainelProps) {
   const [nome, setNome] = useState(u?.nome ?? "");
   const [email, setEmail] = useState(u?.email ?? "");
   const [perfil, setPerfil] = useState<Perfil>(u?.perfil ?? "limitado");
@@ -187,7 +192,7 @@ function PainelDoUsuario({ usuario: u, profissionais, aoFechar, aoGerarSenha }: 
             </Campo>
             <fieldset className="flex flex-col gap-1.5">
               <legend className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Perfil</legend>
-              {(["limitado", "profissional", "adm"] as Perfil[]).map((p) => (
+              {(podeAdm ? (["limitado", "profissional", "adm"] as Perfil[]) : (["limitado", "profissional"] as Perfil[])).map((p) => (
                 <label key={p} className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-background">
                   <input type="radio" name="perfil" checked={perfil === p} onChange={() => setPerfil(p)} className="mt-0.5 accent-[var(--accent)]" />
                   <span>
