@@ -74,7 +74,9 @@ async function semCompactar(page: Page) {
   await page.getByRole("button", { name: "Filtros", exact: true }).click();
   const menu = page.getByRole("dialog", { name: "Filtros da agenda" });
   const compactar = menu.getByRole("switch", { name: "Compactar horários vazios" });
-  await compactar.setChecked(false, { force: true });
+  // O interruptor é um checkbox oculto (sr-only): em telas baixas fica fora da área visível do menu.
+  await compactar.evaluate((el: HTMLInputElement) => el.checked && el.click());
+  await expect(compactar).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(menu).not.toBeInViewport();
 }

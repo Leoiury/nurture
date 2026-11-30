@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// soAdm: planos (com os valores) e a importação da agenda antiga ficam só com o ADM.
+// soAdm: a importação da agenda antiga fica só com o ADM. Planos: a recepção vê sem valores.
 const ABAS = [
-  { href: "/configuracoes/planos", rotulo: "Planos", soAdm: true },
+  { href: "/configuracoes/planos", rotulo: "Planos" },
   { href: "/configuracoes/tipos", rotulo: "Tipos de atendimento" },
   { href: "/configuracoes/feriados", rotulo: "Feriados e recessos" },
   { href: "/configuracoes/datas", rotulo: "Datas comemorativas" },

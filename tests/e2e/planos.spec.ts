@@ -51,7 +51,7 @@ test("criar plano, usar no atendimento, desativar e excluir", async ({ page }) =
 
 test("plano em uso não pode ser excluído, só desativado", async ({ page }) => {
   await page.goto("/configuracoes/planos");
-  await page.getByRole("list", { name: "Planos" }).getByRole("button", { name: /^Unimed\b(?! -)/ }).click();
+  await page.getByRole("list", { name: "Planos" }).getByRole("button", { name: /^Unimed(?! -)/ }).click();
   const edicao = page.getByRole("dialog", { name: "Editar plano" });
   await expect(edicao).toContainText("desative em vez de excluir");
   await expect(edicao.getByRole("button", { name: "Excluir plano" })).toHaveCount(0);

@@ -2526,6 +2526,10 @@ export type Database = {
         Args: { p_intervalos: Json; p_profissional: string }
         Returns: number
       }
+      definir_exige_guia: {
+        Args: { p_exige: boolean; p_plano: string }
+        Returns: undefined
+      }
       definir_modelo_atendimento: {
         Args: { p_modelo: string }
         Returns: undefined

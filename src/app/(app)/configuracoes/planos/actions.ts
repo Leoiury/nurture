@@ -73,6 +73,16 @@ export async function salvarPlano(p: DadosDoPlano): Promise<Resultado> {
   return { ok: true, reajustados };
 }
 
+/** Só a marca "exige guia": o que a recepção pode mudar num plano (ela não vê valores). */
+export async function definirExigeGuia(id: string, exige: boolean): Promise<Resultado> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("definir_exige_guia", { p_plano: id, p_exige: exige });
+  if (error) return { ok: false, erro: error.code === "42501" ? "Sem permissão." : "Não foi possível salvar." };
+  revalidar();
+  revalidatePath("/pacientes", "layout");
+  return { ok: true };
+}
+
 /** Só planos sem uso podem ser excluídos; os em uso são desativados (o histórico continua certo). */
 export async function excluirPlano(id: string): Promise<Resultado> {
   const supabase = await createClient();

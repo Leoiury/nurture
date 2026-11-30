@@ -140,13 +140,40 @@ test("na tela: marca sem ver o valor, vê o plano, e o painel não mostra valore
   await page.context().close();
 });
 
-test("configurações e usuários: sem planos nem importação; não mexe em administradores", async ({ browser }) => {
+test("planos: vê sem valores e marca só se exige guia", async ({ browser }) => {
+  const page = await entrar(browser);
+  await page.goto("/configuracoes/planos");
+  const lista = page.getByRole("list", { name: "Planos" });
+  await expect(lista.getByRole("button").filter({ hasText: plano.nome }).first()).toBeVisible();
+  await expect(lista.getByText("R$")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "+ Novo plano" })).toHaveCount(0);
+
+  const antes = (await admin.from("planos").select("exige_guia").eq("id", plano.id).single()).data!.exige_guia;
+  try {
+    await lista.getByRole("button").filter({ hasText: plano.nome }).first().click();
+    const painel = page.getByRole("dialog", { name: "Editar plano" });
+    await expect(painel.getByLabel(/Valor/)).toHaveCount(0);
+    await expect(painel.getByLabel("Nome")).toHaveCount(0);
+    await painel.getByRole("checkbox", { name: /Exige guia/ }).setChecked(!antes);
+    await painel.getByRole("button", { name: "Salvar" }).click();
+    await expect(painel).toBeHidden();
+    expect((await admin.from("planos").select("exige_guia").eq("id", plano.id).single()).data!.exige_guia).toBe(!antes);
+  } finally {
+    await admin.from("planos").update({ exige_guia: antes }).eq("id", plano.id);
+  }
+  // Mudar outra coisa do plano pela API: não.
+  await api.from("planos").update({ valor_padrao: 1 }).eq("id", plano.id);
+  expect(Number((await admin.from("planos").select("valor_padrao").eq("id", plano.id).single()).data!.valor_padrao)).toBe(Number(plano.valor_padrao));
+  await page.context().close();
+});
+
+test("configurações e usuários: sem importação; não mexe em administradores", async ({ browser }) => {
   const page = await entrar(browser);
   await page.goto("/configuracoes");
   await expect(page).toHaveURL(/\/configuracoes\/tipos/);
   const abas = page.getByRole("navigation", { name: "Seções de configuração" });
   await expect(abas.getByRole("link", { name: "Usuários" })).toBeVisible();
-  await expect(abas.getByRole("link", { name: "Planos" })).toHaveCount(0);
+  await expect(abas.getByRole("link", { name: "Planos" })).toBeVisible();
   await expect(abas.getByRole("link", { name: "Importar agenda" })).toHaveCount(0);
 
   await page.goto("/configuracoes/usuarios");
