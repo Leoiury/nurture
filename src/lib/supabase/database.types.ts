@@ -2602,6 +2602,13 @@ export type Database = {
         Args: { fim: string; inicio: string }
         Returns: string
       }
+      garantir_alteracao_na_agenda: {
+        Args: {
+          p_alcance: Database["public"]["Enums"]["alcance_serie"]
+          p_id: string
+        }
+        Returns: undefined
+      }
       garantir_autor_da_anamnese: { Args: { p_id: string }; Returns: undefined }
       garantir_meus_atendimentos: {
         Args: {
@@ -2740,7 +2747,12 @@ export type Database = {
         Returns: number
       }
       profissional_mover_atendimento: {
-        Args: { p_id: string; p_inicio: string }
+        Args: {
+          p_de_profissional?: string
+          p_id: string
+          p_inicio: string
+          p_para_profissional?: string
+        }
         Returns: undefined
       }
       reajustar_plano: {

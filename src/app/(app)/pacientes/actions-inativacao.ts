@@ -4,7 +4,7 @@
 // dos profissionais escolhidos); o profissional exclui os dele e oculta o paciente.
 
 import { revalidatePath } from "next/cache";
-import { ehProfissional, usuarioAtual } from "@/lib/auth/usuario";
+import { ehProfissional, semValores, usuarioAtual } from "@/lib/auth/usuario";
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,9 +27,9 @@ function concluir(error: { message: string; code?: string } | null, quantidade: 
 
 /** Atendimentos de agora em diante, por profissional. O profissional só conta os dele. */
 export async function atendimentosFuturos(pacienteId: string): Promise<FuturosPorProfissional[]> {
-  const [supabase, profissional, eu] = await Promise.all([createClient(), ehProfissional(), usuarioAtual()]);
+  const [supabase, profissional, eu, semValor] = await Promise.all([createClient(), ehProfissional(), usuarioAtual(), semValores()]);
   const { data, error } = await supabase
-    .from(profissional ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
+    .from(semValor ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
     .select("id, profissionais:atendimento_profissionais(profissional:profissionais(id, nome))")
     .eq("paciente_id", pacienteId)
     .is("excluido_em", null)

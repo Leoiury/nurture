@@ -6,6 +6,9 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   const nome = `Fin Paciente ${n}`;
   const dia = diaDaSemanaAtual(1); // terça (a segunda 12/10 é feriado)
   const mes = dia.slice(0, 7);
+  // Pagamentos e despesas pagas entram na data de hoje: na virada do mês (terça já no mês
+  // seguinte), o extrato deles é o do mês de hoje.
+  const mesDeHoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7);
 
   // Atendimento realizado (Unimed, Psicologia: R$ 120,00).
   await criarAtendimento(page, { nome, dia: 1, hora: "12:45" });
@@ -53,6 +56,7 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   await expect(linha).toHaveCount(0);
 
   await page.getByRole("link", { name: "Registrados" }).click();
+  if (mesDeHoje !== mes) await page.goto(`/financeiro/pagamentos?mes=${mesDeHoje}`);
   const registrados = page.getByRole("list", {
     name: "Pagamentos registrados",
   });
@@ -73,19 +77,16 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   await item.getByRole("button", { name: "Marcar como paga" }).click();
   await expect(item.getByRole("button", { name: /Paga em/ })).toBeVisible();
 
-  // Extrato: a entrada e a saída. Recebido → extrato.
-  await page.goto(`/financeiro?mes=${mes}`);
+  // Extrato: a entrada e a saída (as duas com a data de hoje). Recebido → extrato.
+  await page.goto(`/financeiro?mes=${mesDeHoje}`);
   await page.locator("[data-card=recebido]").click();
   await expect(page).toHaveURL(/\/financeiro\/extrato/);
   await expect(page.locator("tr[data-tipo=entrada]").filter({ hasText: nome })).toContainText("+ R$ 120,00");
-  // A despesa sai na data em que foi paga (hoje), que pode ser em outro mês.
-  if (new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7) === mes) {
-    await expect(page.locator("tr[data-tipo=saida]").filter({ hasText: `Aluguel teste ${n}` })).toContainText("R$ 1.500,00");
-  }
+  await expect(page.locator("tr[data-tipo=saida]").filter({ hasText: `Aluguel teste ${n}` })).toContainText("R$ 1.500,00");
 
   // Limpeza: excluir o pagamento devolve o atendimento para "em aberto".
   page.on("dialog", (d) => void d.accept());
-  await page.goto(`/financeiro/pagamentos?mes=${mes}`);
+  await page.goto(`/financeiro/pagamentos?mes=${mesDeHoje}`);
   await page
     .getByRole("listitem")
     .filter({ hasText: nome })

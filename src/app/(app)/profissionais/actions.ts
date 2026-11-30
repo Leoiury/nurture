@@ -6,7 +6,7 @@ import { carregarDiasEspeciais, carregarEscalas } from "@/lib/agenda/dados";
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { formatarHora } from "@/lib/agenda/tempo";
 import { ehDataValida, hoje, inicioDoDiaISO, partesNoFuso, somarDias } from "@/lib/agenda/tempo";
-import { ehAdm, ehGestao } from "@/lib/auth/usuario";
+import { ehGestao } from "@/lib/auth/usuario";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,7 +22,7 @@ export type DadosDoProfissional = {
 export type ResultadoProfissional = { ok: true; id: string } | { ok: false; erro: string };
 
 export async function salvarProfissional(p: DadosDoProfissional): Promise<ResultadoProfissional> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores alteram profissionais." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores alteram profissionais." };
   const nome = p.nome.trim().replace(/\s+/g, " ");
   if (nome.length < 3) return { ok: false, erro: "Informe o nome." };
   const email = p.email.trim().toLowerCase();
@@ -51,10 +51,10 @@ export type AtendimentoParaRevisar = { id: string; inicio: string; data: string;
 
 /** Atendimentos marcados ou confirmados daqui para a frente: somem da agenda se o profissional sair dela. */
 export async function atendimentosParaRevisar(id: string): Promise<{ ok: true; total: number; lista: AtendimentoParaRevisar[] } | { ok: false; erro: string }> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores inativam profissionais." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores inativam profissionais." };
   const supabase = await createClient();
   const { data, count, error } = await supabase
-    .from("atendimentos")
+    .from(ATENDIMENTOS_SEM_VALOR)
     .select("id, inicio, paciente:pacientes(nome), vinculo:atendimento_profissionais!inner(profissional_id)", { count: "exact" })
     .eq("vinculo.profissional_id", id)
     .is("excluido_em", null)
@@ -77,7 +77,7 @@ export type ResultadoDaInativacao = { ok: true; loginsBloqueados: number; logins
  * quantidade do aviso: se mudou nesse meio-tempo, nada acontece e o aviso é refeito.
  */
 export async function inativarProfissional(id: string, totalVisto: number): Promise<ResultadoDaInativacao> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores inativam profissionais." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores inativam profissionais." };
   const revisar = await atendimentosParaRevisar(id);
   if (!revisar.ok) return revisar;
   if (revisar.total !== totalVisto) return { ok: false, mudou: true, erro: "A quantidade de atendimentos mudou. Confira de novo." };
@@ -105,7 +105,7 @@ export async function inativarProfissional(id: string, totalVisto: number): Prom
 
 /** Volta à agenda. O login continua bloqueado: um ADM libera em Configurações → Usuários. */
 export async function reativarProfissional(id: string): Promise<{ ok: true } | { ok: false; erro: string }> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores reativam profissionais." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores reativam profissionais." };
   const supabase = await createClient();
   const { error } = await supabase.from("profissionais").update({ ativo: true }).eq("id", id);
   if (error) return { ok: false, erro: "Não foi possível reativar." };
@@ -116,7 +116,7 @@ export async function reativarProfissional(id: string): Promise<{ ok: true } | {
 
 /** Troca a escala semanal (vazia: sem escala própria, vale o expediente padrão). */
 export async function salvarEscala(profissionalId: string, escala: Escala): Promise<{ ok: true } | { ok: false; erro: string }> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores alteram a escala." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores alteram a escala." };
   const intervalos: { dia_semana: number; hora_inicio: string; hora_fim: string }[] = [];
   for (const [dia, lista] of Object.entries(escala)) {
     if (!lista?.length) continue;

@@ -48,10 +48,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               <path d="M2.8 13.5c.8-2.4 2.8-3.7 5.2-3.7s4.4 1.3 5.2 3.7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
             </svg>
           </Link>
-          {/* Configurações (só ADM) são pouco usadas: só um ícone discreto. */}
-          {usuario.perfil === "adm" && (
+          {/* Configurações (ADM e recepção) são pouco usadas: só um ícone discreto. */}
+          {(usuario.perfil === "adm" || usuario.perfil === "limitado") && (
             <Link
-              href="/configuracoes/planos"
+              href={usuario.perfil === "adm" ? "/configuracoes/planos" : "/configuracoes/tipos"}
               title="Configurações: planos, tipos de atendimento, feriados e recessos, importar agenda, usuários"
               aria-label="Configurações"
               className="rounded-md p-1.5 text-muted/70 hover:bg-background hover:text-foreground"

@@ -358,12 +358,14 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   const planoMudou = !!pacienteId && !!planoId && planoId !== planoInicial;
   const podeTornarPadrao = planoMudou && planoId !== planoDoPaciente;
   // O perfil profissional não mexe nos valores: dos ajustes, só o plano padrão.
+  // Sem valores: profissional e recepção. Sem plano (e só os conflitos do paciente): só o profissional.
   const semValores = !!opcoes?.semValores;
-  const perguntarPlano = planoMudou && !semValores;
+  const ehDoProfissional = !!opcoes?.profissional;
+  const perguntarPlano = planoMudou && !ehDoProfissional;
   const valorAtual = lerValor(valor);
   const perguntarValor = !semValores && !!edicao && !Number.isNaN(valorAtual) && valorAtual !== edicao.valor;
   // Paciente com atendimento no horário: o profissional confirma antes de marcar.
-  const conflitosDoPaciente = semValores ? conflitos.filter((c) => c.tipo === "paciente") : [];
+  const conflitosDoPaciente = ehDoProfissional ? conflitos.filter((c) => c.tipo === "paciente") : [];
   const tipoAtual = opcoes?.tipos.find((t) => t.id === tipoId) ?? null;
   const segmento = tipoAtual ? (AREAS.find((a) => a.valor === tipoAtual.area)?.rotulo ?? tipoAtual.nome) : "sem tipo";
 
@@ -515,7 +517,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                           </span>
                         </label>
                       )}
-                      {!semValores && <label className="flex cursor-pointer items-start gap-2">
+                      {!ehDoProfissional && <label className="flex cursor-pointer items-start gap-2">
                         <input type="checkbox" checked={planoNosFuturos} onChange={(e) => setPlanoNosFuturos(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
                         <span>
                           Passar os atendimentos futuros de {pacienteAtual?.nome} para esse plano
@@ -595,7 +597,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 {cadastrandoPaciente && (
                   <CadastroRapido
                     nomeInicial={paciente ? "" : busca}
-                    planos={semValores ? [] : opcoes.planos}
+                    planos={ehDoProfissional ? [] : opcoes.planos}
                     aoCancelar={() => setCadastrandoPaciente(false)}
                     aoCriar={(novo) => {
                       setOpcoes({ ...opcoes, pacientes: [...opcoes.pacientes, novo].sort((a, b) => a.nome.localeCompare(b.nome)) });
@@ -628,7 +630,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     );
                   })}
                 </div>
-                {!realizar && !(edicao && semValores) && <select id="campo-profissional" value="" onChange={(e) => adicionarProfissional(e.target.value)} className={entrada}>
+                {!realizar && !(edicao && ehDoProfissional) && <select id="campo-profissional" value="" onChange={(e) => adicionarProfissional(e.target.value)} className={entrada}>
                   <option value="">{edicao ? "Trocar de profissional" : profissionais.length ? "+ Adicionar outro profissional" : "Escolher profissional…"}</option>
                   {opcoes.profissionais
                     .filter((p) => !profissionais.includes(p.id))
@@ -756,7 +758,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
 
               {/* Plano, tipo e valor */}
               <div className="grid grid-cols-2 gap-3">
-                {!semValores && <Campo rotulo="Plano" id="campo-plano">
+                {!ehDoProfissional && <Campo rotulo="Plano" id="campo-plano">
                   <select id="campo-plano" value={planoId ?? ""} onChange={(e) => escolherPlano(e.target.value || null)} className={entrada}>
                     <option value="">—</option>
                     {opcoes.planos

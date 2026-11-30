@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { coresDoStatus } from "@/lib/agenda/cores";
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { FUSO } from "@/lib/agenda/tempo";
-import { ehProfissional, podeVerClinico, usuarioAtual } from "@/lib/auth/usuario";
+import { ehProfissional, podeVerClinico, semValores, usuarioAtual } from "@/lib/auth/usuario";
 import { pacientesOcultosParaMim } from "@/lib/pacientes-ocultos";
 import { createClient } from "@/lib/supabase/server";
 import { guiasDoPaciente } from "../../agenda/actions-guias";
@@ -41,7 +41,8 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
 
-  const semValores = await ehProfissional();
+  // Sem valores: profissional e recepção (dados pelas views). Só o profissional não vê o plano.
+  const [semValor, profissional] = await Promise.all([semValores(), ehProfissional()]);
   // Conteúdo clínico: a recepção não vê nem a lista (o banco também bloqueia).
   const [clinico, eu] = await Promise.all([podeVerClinico(), usuarioAtual()]);
   const anamneses = clinico
@@ -65,17 +66,17 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
   const [paciente, atendimentos, planos, vinculos] = await Promise.all([
     supabase
       .from("pacientes")
-      .select(semValores ? FICHA_SEM_VALOR : FICHA)
+      .select(semValor ? FICHA_SEM_VALOR : FICHA)
       .eq("id", id)
       .maybeSingle(),
     supabase
-      .from(semValores ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
-      .select(semValores ? HISTORICO_SEM_VALOR : HISTORICO)
+      .from(semValor ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
+      .select(semValor ? HISTORICO_SEM_VALOR : HISTORICO)
       .eq("paciente_id", id)
       .is("excluido_em", null)
       .order("inicio", { ascending: false })
       .limit(1000),
-    supabase.from((semValores ? "planos_equipe" : "planos") as "planos").select("id, nome, ativo").order("nome"),
+    supabase.from((semValor ? "planos_equipe" : "planos") as "planos").select("id, nome, ativo").order("nome"),
     supabase
       .from("paciente_responsaveis")
       .select("responsavel:responsaveis(id, nome, cpf, email, whatsapp, pacientes:paciente_responsaveis(paciente:pacientes(id, nome)))")
@@ -108,8 +109,8 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
     profissionais: a.profissionais.map((p) => p.profissional.nome),
     tipo: a.tipo?.nome ?? null,
     // Perfil profissional: a cor segue o status, como no calendário, e o plano não aparece.
-    plano: semValores ? null : a.plano,
-    cor: semValores ? cores[a.status] : undefined,
+    plano: profissional ? null : a.plano,
+    cor: profissional ? cores[a.status] : undefined,
     observacoes: a.observacoes[0]?.count ?? 0,
   }));
 
@@ -120,7 +121,7 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
       </Link>
       <FichaDoPaciente
         paciente={
-          semValores
+          profissional
             ? {
                 ...paciente.data,
                 plano: null,
@@ -129,11 +130,11 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
             : paciente.data
         }
         planos={planos.data}
-        semPlano={semValores}
+        semPlano={profissional}
         ocultoParaMim={ocultos.has(id)}
       />
       {/* Guias: todos veem o saldo; gerar, renovar e editar ficam com a recepção e o ADM. */}
-      {(guias.length > 0 || !semValores) && <GuiasDoPaciente pacienteId={id} guias={guias} podeEditar={!semValores} planoPadrao={paciente.data.plano_id} />}
+      {(guias.length > 0 || !profissional) && <GuiasDoPaciente pacienteId={id} guias={guias} podeEditar={!profissional} planoPadrao={paciente.data.plano_id} />}
       <ResponsaveisDoPaciente pacienteId={id} responsaveis={responsaveis} />
       {arquivos && (
         <section aria-label="Arquivos" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">

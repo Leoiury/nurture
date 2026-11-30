@@ -1,3 +1,4 @@
+import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -47,7 +48,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
     supabase.from("profissionais").select("id, nome, especialidade, registro, celular, email, ativo").eq("id", id).maybeSingle(),
     supabase.from("tipos_atendimento").select("id, nome, vinculos:tipos_atendimento_profissionais(profissional_id)").eq("ativo", true).order("nome"),
     supabase
-      .from("atendimentos")
+      .from(ATENDIMENTOS_SEM_VALOR)
       .select("id, inicio, status, paciente:pacientes(id, nome), tipo:tipos_atendimento(nome), ap:atendimento_profissionais!inner(profissional_id)")
       .eq("ap.profissional_id", id)
       .is("excluido_em", null)
@@ -64,16 +65,15 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
   if (profissional.error || tipos.error || atendimentos.error) throw new Error("Não foi possível carregar o profissional.");
   const p = profissional.data;
   if (!p) notFound();
-  const adm = await ehAdm();
-  const gestao = await ehGestao();
+  const [adm, gestao] = await Promise.all([ehAdm(), ehGestao()]);
   // Alterações atuais e futuras: os atendimentos marcados que ficaram fora, para revisar.
   const foraDaEscala = Object.fromEntries(
     await Promise.all(
       (escalas.get(id)?.temporarias ?? []).filter((t) => t.fim >= dataHoje).map(async (t) => [t.id, await atendimentosForaDaEscala(id, t.inicio, t.fim)] as const),
     ),
   );
-  // O acesso só existe para ADM (o banco também só mostra os convites a ADM).
-  const [logins, links] = adm
+  // O acesso é da gestão (ADM e recepção; o banco também só mostra os convites a ela).
+  const [logins, links] = gestao
     ? await Promise.all([
         supabase.from("usuarios").select("usuario, email, perfil").eq("profissional_id", id).eq("ativo", true),
         supabase.from("convites").select("id, tipo, expira_em").eq("profissional_id", id).is("usado_em", null).is("revogado_em", null).gt("expira_em", new Date().toISOString()).maybeSingle(),
@@ -111,7 +111,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
       <Link href="/profissionais" className="text-sm text-muted hover:text-foreground">
         ← Profissionais
       </Link>
-      <CabecalhoDoProfissional profissional={p} podeEditar={adm} />
+      <CabecalhoDoProfissional profissional={p} podeEditar={gestao} />
 
       <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
         <section className="rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5" aria-label="Informações do profissional">
@@ -160,15 +160,16 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
         </section>
       </div>
 
-      {adm && (
+      {gestao && (
         <AcessoDoProfissional
+          podeAdm={adm}
           profissional={p}
           login={login ? { identificacao: identificacaoDoLogin(login), perfil: login.perfil } : null}
           link={link ? { id: link.id, tipo: link.tipo as TipoDeLink, expiraEm: link.expira_em } : null}
         />
       )}
 
-      <EscalaDoProfissional profissionalId={id} escala={escalas.get(id)?.semanal ?? null} podeEditar={adm} />
+      <EscalaDoProfissional profissionalId={id} escala={escalas.get(id)?.semanal ?? null} podeEditar={gestao} />
       <EscalasTemporarias
         profissionalId={id}
         semanal={escalas.get(id)?.semanal ?? null}

@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import { ehAdm } from "@/lib/auth/usuario";
 import { createClient } from "@/lib/supabase/server";
 import { ListaDePlanos, type PlanoDaLista } from "./lista-de-planos";
 
 export const metadata: Metadata = { title: "Planos · Nurture" };
 
 export default async function PlanosPage() {
+  // Os planos trazem os valores: só o ADM.
+  if (!(await ehAdm())) return <p className="text-sm text-muted">Os planos (com os valores) são restritos aos administradores.</p>;
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("planos")

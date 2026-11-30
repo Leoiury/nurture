@@ -1,13 +1,13 @@
 "use server";
 
-// Usuários (só ADM): criar login com senha provisória, mudar perfil/vínculo,
+// Usuários (ADM e recepção; a recepção só cuida de quem não é ADM): criar login com senha provisória, mudar perfil/vínculo,
 // desativar (bloqueia o login), gerar nova senha provisória e convidar profissionais.
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { novoToken } from "@/lib/auth/convite";
 import type { TipoDeLink } from "@/lib/auth/mensagem-do-link";
-import { ehAdm, usuarioAtual, type Perfil } from "@/lib/auth/usuario";
+import { usuarioAtual, type Perfil } from "@/lib/auth/usuario";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Falha = { ok: false; erro: string };
@@ -25,13 +25,31 @@ const PERFIS: Perfil[] = ["adm", "limitado", "profissional"];
 /** Login bloqueado enquanto o usuário estiver inativo (~100 anos). */
 const BLOQUEIO = "876000h";
 
+/**
+ * ADM faz tudo. A recepção cuida dos logins de profissional e de recepção, nunca de ADM
+ * (senão chegaria ao financeiro por esse caminho). Devolve o motivo da recusa, ou null.
+ * A conferência é aqui: estas ações usam a chave de serviço, que passa por cima do RLS.
+ */
+async function recusa(opcoes: { perfilNovo?: Perfil | null; alvoId?: string | null } = {}): Promise<string | null> {
+  const eu = await usuarioAtual();
+  if (!eu?.ativo || (eu.perfil !== "adm" && eu.perfil !== "limitado")) return "Apenas a recepção e os administradores cuidam dos usuários.";
+  if (eu.perfil === "adm") return null;
+  if (opcoes.perfilNovo === "adm") return "Só um administrador cria ou promove administradores.";
+  if (opcoes.alvoId) {
+    const { data } = await createAdminClient().from("usuarios").select("perfil").eq("id", opcoes.alvoId).maybeSingle();
+    if (!data || data.perfil === "adm") return "Só um administrador altera outro administrador.";
+  }
+  return null;
+}
+
 function revalidar() {
   revalidatePath("/configuracoes/usuarios");
   revalidatePath("/profissionais/[id]", "page");
 }
 
 export async function criarUsuario(u: NovoUsuario): Promise<{ ok: true; email: string; senha: string } | Falha> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores cadastram usuários." };
+  const motivo = await recusa({ perfilNovo: u.perfil });
+  if (motivo) return { ok: false, erro: motivo };
   const nome = u.nome.trim().replace(/\s+/g, " ");
   const email = u.email.trim().toLowerCase();
   if (nome.length < 3) return { ok: false, erro: "Informe o nome." };
@@ -62,14 +80,16 @@ export async function criarUsuario(u: NovoUsuario): Promise<{ ok: true; email: s
 }
 
 export async function atualizarUsuario(u: EdicaoDeUsuario): Promise<{ ok: true } | Falha> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores alteram usuários." };
+  const motivo = await recusa({ perfilNovo: u.perfil, alvoId: u.id });
+  if (motivo) return { ok: false, erro: motivo };
   const nome = u.nome.trim().replace(/\s+/g, " ");
   if (nome.length < 3) return { ok: false, erro: "Informe o nome." };
   if (!PERFIS.includes(u.perfil)) return { ok: false, erro: "Perfil inválido." };
   if (u.perfil === "profissional" && !u.profissionalId) return { ok: false, erro: "Escolha o profissional vinculado a este login." };
 
   const eu = await usuarioAtual();
-  if (u.id === eu?.id && (u.perfil !== "adm" || !u.ativo)) return { ok: false, erro: "Você não pode tirar o seu próprio acesso de administrador." };
+  if (u.id === eu?.id && eu.perfil === "adm" && (u.perfil !== "adm" || !u.ativo)) return { ok: false, erro: "Você não pode tirar o seu próprio acesso de administrador." };
+  if (u.id === eu?.id && eu.perfil !== "adm" && (u.perfil !== eu.perfil || !u.ativo)) return { ok: false, erro: "Você não pode mudar o seu próprio perfil nem se desativar." };
 
   const admin = createAdminClient();
   // Sempre fica ao menos um ADM ativo.
@@ -89,7 +109,8 @@ export async function atualizarUsuario(u: EdicaoDeUsuario): Promise<{ ok: true }
 }
 
 export async function gerarNovaSenha(id: string): Promise<{ ok: true; senha: string } | Falha> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores geram senhas." };
+  const motivo = await recusa({ alvoId: id });
+  if (motivo) return { ok: false, erro: motivo };
   const senha = senhaProvisoria();
   const { error } = await createAdminClient().auth.admin.updateUserById(id, { password: senha });
   if (error) return { ok: false, erro: "Não foi possível gerar a senha." };
@@ -101,16 +122,19 @@ export async function gerarNovaSenha(id: string): Promise<{ ok: true; senha: str
     invalida o anterior. */
 export async function gerarConvite(profissionalId: string, perfil: Perfil = "profissional"): Promise<{ ok: true; tipo: TipoDeLink; token: string; expiraEm: string } | Falha> {
   const eu = await usuarioAtual();
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores geram links de acesso." };
+  const motivo = await recusa({ perfilNovo: perfil });
+  if (motivo) return { ok: false, erro: motivo };
   if (!PERFIS.includes(perfil)) return { ok: false, erro: "Tipo de login inválido." };
 
   const admin = createAdminClient();
   const { data: profissional } = await admin.from("profissionais").select("ativo").eq("id", profissionalId).maybeSingle();
   if (!profissional?.ativo) return { ok: false, erro: "Este profissional está inativo." };
-  const { data: logins, error: erroLogins } = await admin.from("usuarios").select("id").eq("profissional_id", profissionalId).eq("ativo", true);
+  const { data: logins, error: erroLogins } = await admin.from("usuarios").select("id, perfil").eq("profissional_id", profissionalId).eq("ativo", true);
   if (erroLogins) return { ok: false, erro: "Não foi possível gerar o link." };
   if (logins.length > 1) return { ok: false, erro: "Este profissional tem mais de um login vinculado. Deixe só um em Configurações › Usuários." };
   const login = logins[0];
+  // Link de nova senha para um login de ADM: só outro ADM gera.
+  if (login && login.perfil === "adm" && eu?.perfil !== "adm") return { ok: false, erro: "Só um administrador gera o link de um login de administrador." };
   const tipo: TipoDeLink = login ? "senha" : "login";
 
   const { error: erroAnterior } = await admin.from("convites").update({ revogado_em: new Date().toISOString() }).eq("profissional_id", profissionalId).is("usado_em", null).is("revogado_em", null);
@@ -132,7 +156,13 @@ export async function gerarConvite(profissionalId: string, perfil: Perfil = "pro
 }
 
 export async function cancelarConvite(id: string): Promise<{ ok: true } | Falha> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores cancelam links de acesso." };
+  const motivo = await recusa();
+  if (motivo) return { ok: false, erro: motivo };
+  const eu = await usuarioAtual();
+  if (eu?.perfil !== "adm") {
+    const { data: convite } = await createAdminClient().from("convites").select("perfil, usuario:usuarios(perfil)").eq("id", id).maybeSingle();
+    if (!convite || convite.perfil === "adm" || convite.usuario?.perfil === "adm") return { ok: false, erro: "Só um administrador cancela o link de um administrador." };
+  }
   const { error } = await createAdminClient().from("convites").update({ revogado_em: new Date().toISOString() }).eq("id", id).is("usado_em", null);
   if (error) return { ok: false, erro: "Não foi possível cancelar o link." };
   revalidar();

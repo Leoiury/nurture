@@ -30,17 +30,18 @@ test("adm cadastra usuário limitado; limitado sem configurações; desativar bl
   expect(senha).toHaveLength(12);
   await expect(page.getByRole("list", { name: "Usuários" })).toContainText(nome);
 
-  // O limitado entra: sem configurações, planejamento nem edição de profissionais.
+  // O limitado (recepção) entra: tudo do ADM menos o financeiro e os planos (com valores).
   const limitado = await entrarComo(browser, email, senha);
-  await expect(limitado.getByRole("link", { name: "Configurações" })).toHaveCount(0);
-  await expect(limitado.getByRole("link", { name: "Planejamento" })).toHaveCount(0);
+  await expect(limitado.getByRole("link", { name: "Financeiro" })).toHaveCount(0);
+  await expect(limitado.getByRole("link", { name: "Configurações" })).toHaveAttribute("href", "/configuracoes/tipos");
   await limitado.goto("/configuracoes/planos");
-  await expect(limitado.getByText("restritas aos administradores")).toBeVisible();
+  await expect(limitado.getByText("restritos aos administradores")).toBeVisible();
+  await expect(limitado.getByRole("navigation", { name: "Seções de configuração" }).getByRole("link", { name: "Planos" })).toHaveCount(0);
   await limitado.goto("/agenda?planejamento=1");
-  await expect(limitado).not.toHaveURL(/planejamento=1/);
+  await expect(limitado).toHaveURL(/planejamento=1/);
   await limitado.goto("/profissionais");
   await expect(limitado.getByRole("heading", { name: "Profissionais" })).toBeVisible();
-  await expect(limitado.getByRole("button", { name: "Novo profissional" })).toHaveCount(0);
+  await expect(limitado.getByRole("button", { name: "Novo profissional" })).toBeVisible();
 
   // Troca a própria senha em Minha conta.
   await limitado.goto("/conta");

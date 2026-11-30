@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ehProfissional, usuarioAtual } from "@/lib/auth/usuario";
+import { ehProfissional, semValores, usuarioAtual } from "@/lib/auth/usuario";
 import { pacientesOcultosParaMim } from "@/lib/pacientes-ocultos";
 import { createClient } from "@/lib/supabase/server";
 import { ListaDePacientes, type PacienteDaLista } from "./lista-de-pacientes";
@@ -15,11 +15,12 @@ export default async function PacientesPage({ searchParams }: PageProps<"/pacien
   const { visao } = await searchParams;
   const supabase = await createClient();
   const eu = await usuarioAtual();
-  const semPlano = await ehProfissional();
+  // Recepção e profissional leem o plano pela view sem valores; só o profissional não o vê.
+  const [semPlano, semValor] = await Promise.all([ehProfissional(), semValores()]);
   const [{ data, error }, ocultos] = await Promise.all([
     supabase
       .from("pacientes")
-      .select(semPlano ? LISTA_SEM_VALOR : LISTA)
+      .select(semValor ? LISTA_SEM_VALOR : LISTA)
       .order("nome")
       .limit(5000),
     pacientesOcultosParaMim(),

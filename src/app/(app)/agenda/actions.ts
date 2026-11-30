@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import type { ArgsEditar } from "@/lib/agenda/planejamento";
 import { instanteNoFuso } from "@/lib/agenda/tempo";
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
-import { ehAdm, ehProfissional, podeVerClinico, usuarioAtual } from "@/lib/auth/usuario";
+import { ehAdm, ehProfissional, podeVerClinico, semValores as semValoresParaMim, usuarioAtual } from "@/lib/auth/usuario";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,7 +22,7 @@ const DETALHES = `id, inicio, fim, status, valor, observacao, motivo_desmarcacao
        recorrencia:recorrencias(frequencia),
        paciente:pacientes(id, nome, responsavel, data_nascimento, celular, email, plano:planos(nome))`;
 
-// Os mesmos detalhes sem valores, para o perfil profissional.
+// Os mesmos detalhes sem valores, para o profissional e a recepção.
 const DETALHES_SEM_VALOR = `id, inicio, fim, status, observacao, motivo_desmarcacao, recorrencia_id, paciente_id, plano_id, tipo_id,
        profissionais:atendimento_profissionais(profissional:profissionais(id, nome, especialidade)),
        plano:planos_equipe(nome, cor),
@@ -33,7 +33,7 @@ const DETALHES_SEM_VALOR = `id, inicio, fim, status, observacao, motivo_desmarca
 /** Detalhes para o painel lateral, com a série (se houver) e as observações. */
 export async function detalhesAtendimento(id: string) {
   const supabase = await createClient();
-  const semValores = await ehProfissional();
+  const semValores = await semValoresParaMim();
 
   const { data: atendimento, error } = await supabase
     .from(semValores ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
@@ -44,12 +44,13 @@ export async function detalhesAtendimento(id: string) {
   if (error) throw new Error("Atendimento não encontrado.");
 
   const eu = await usuarioAtual();
-  const [serie, observacoes, adm] = await Promise.all([
+  const [serie, observacoes, adm, profissional] = await Promise.all([
     atendimento.recorrencia_id
       ? supabase.from(ATENDIMENTOS_SEM_VALOR).select("inicio").eq("recorrencia_id", atendimento.recorrencia_id).is("excluido_em", null)
       : null,
     supabase.from("atendimentos_observacoes").select("id, criado_em, texto, automatica").eq("atendimento_id", id).order("criado_em", { ascending: false }),
     ehAdm(),
+    ehProfissional(),
   ]);
   if (serie?.error || observacoes.error) throw new Error("Não foi possível carregar o atendimento.");
 
@@ -72,8 +73,10 @@ export async function detalhesAtendimento(id: string) {
   return {
     atendimento,
     semValores,
+    /** Perfil profissional: sem o plano, e o aviso de exclusão vai para a equipe. */
+    profissional,
     // O profissional vê os atendimentos de todos os pacientes, mas só altera os dele.
-    podeAlterar: !semValores || atendimento.profissionais.some((x) => x.profissional.id === eu?.profissionalId),
+    podeAlterar: !profissional || atendimento.profissionais.some((x) => x.profissional.id === eu?.profissionalId),
     // Tamanho da série e quantos vêm a partir deste (inclusive), para as opções de alcance.
     serie: serie ? { total: serie.data.length, seguintes: serie.data.filter((s) => s.inicio >= atendimento.inicio).length } : null,
     observacoes: observacoes.data,
@@ -107,7 +110,8 @@ function concluir(error: { message: string } | null, quantidade?: number): Resul
 /** Status rápido (confirmado, atendido, faltou, ou de volta a marcado). Desmarcar tem ação própria. */
 export async function alterarStatus(id: string, status: Exclude<Status, "desmarcado">): Promise<Resultado> {
   const supabase = await createClient();
-  if (await ehProfissional()) {
+  // Profissional e recepção: pela função do banco (sem acesso à tabela com valores).
+  if (await semValoresParaMim()) {
     const { error } = await supabase.rpc("profissional_alterar_status", { p_id: id, p_status: status });
     return concluir(error);
   }
@@ -120,7 +124,7 @@ export async function alterarStatus(id: string, status: Exclude<Status, "desmarc
 export async function desmarcar(id: string, alcance: Alcance, motivo: string): Promise<Resultado> {
   if (!motivo.trim()) return { ok: false, erro: "Informe o motivo." };
   const supabase = await createClient();
-  const funcao = (await ehProfissional()) ? "profissional_desmarcar_atendimentos" : "desmarcar_atendimentos";
+  const funcao = (await semValoresParaMim()) ? "profissional_desmarcar_atendimentos" : "desmarcar_atendimentos";
   const { data, error } = await supabase.rpc(funcao, { p_id: id, p_alcance: alcance, p_motivo: motivo.trim() });
   return concluir(error, data ?? 0);
 }
@@ -128,9 +132,10 @@ export async function desmarcar(id: string, alcance: Alcance, motivo: string): P
 export async function excluir(id: string, alcance: Alcance, motivo: string): Promise<Resultado> {
   if (!motivo.trim()) return { ok: false, erro: "A exclusão exige uma observação." };
   const supabase = await createClient();
-  // O profissional exclui os dele direto, e a recepção e o ADM recebem o aviso.
-  const profissional = await ehProfissional();
-  const funcao = profissional ? "profissional_excluir_atendimentos" : "excluir_atendimentos";
+  // O profissional exclui os dele direto, e a recepção e o ADM recebem o aviso. A recepção
+  // usa a mesma função (sem valores), sem aviso.
+  const [profissional, semValor] = await Promise.all([ehProfissional(), semValoresParaMim()]);
+  const funcao = semValor ? "profissional_excluir_atendimentos" : "excluir_atendimentos";
   const { data, error } = await supabase.rpc(funcao, { p_id: id, p_alcance: alcance, p_motivo: motivo.trim() });
   if (!error && profissional) revalidatePath("/notificacoes");
   return concluir(error, data ?? 0);
@@ -193,7 +198,7 @@ export async function editar(e: Edicao): Promise<Resultado> {
   const preparado = await argsDeEdicao(e);
   if (!preparado.ok) return preparado;
   const supabase = await createClient();
-  if (await ehProfissional()) {
+  if (await semValoresParaMim()) {
     const a = preparado.args;
     const { data, error } = await supabase.rpc("profissional_editar_atendimentos", {
       p_id: a.p_id,
@@ -230,8 +235,14 @@ export async function mover(m: Movimento): Promise<Resultado> {
     return { ok: false, erro: "Horário inválido." };
   }
   const supabase = await createClient();
-  if (await ehProfissional()) {
-    const { error } = await supabase.rpc("profissional_mover_atendimento", { p_id: m.id, p_inicio: inicio });
+  if (await semValoresParaMim()) {
+    // O profissional só muda o horário; a recepção também troca de coluna.
+    const { error } = await supabase.rpc("profissional_mover_atendimento", {
+      p_id: m.id,
+      p_inicio: inicio,
+      p_de_profissional: m.deProfissional,
+      p_para_profissional: m.paraProfissional,
+    });
     return concluir(error);
   }
   const { error } = await supabase.rpc("mover_atendimento", {

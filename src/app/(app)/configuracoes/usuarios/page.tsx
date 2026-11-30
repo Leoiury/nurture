@@ -49,10 +49,11 @@ export default async function UsuariosPage() {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
         <strong className="font-medium text-foreground">Administrador</strong>: acesso a tudo, inclusive configurações, planejamento, importação e
-        usuários. <strong className="font-medium text-foreground">Limitado</strong>: agenda e pacientes; vê profissionais, sem alterar cadastros.
+        usuários. <strong className="font-medium text-foreground">Limitado</strong> (recepção): tudo do administrador, menos o financeiro; não vê
+        valores e não cria nem altera administradores.
       </p>
       <Convites profissionais={semLogin} />
-      <ListaDeUsuarios usuarios={lista} profissionais={profissionais.data} euId={eu?.id ?? ""} />
+      <ListaDeUsuarios usuarios={lista} profissionais={profissionais.data} euId={eu?.id ?? ""} podeAdm={eu?.perfil === "adm"} />
     </div>
   );
 }

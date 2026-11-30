@@ -72,11 +72,13 @@ type Props = {
   coresDoStatus?: Record<Status, string>;
   /** Agenda completa: cores por status do usuário, para alternar com as dos planos no menu. */
   coresParaAlternar?: Record<Status, string>;
+  /** Profissional e recepção: os atendimentos vêm sem valor (sem o filtro "sem valor"). */
+  semValores?: boolean;
   /** Alterações temporárias da escala (férias, outro horário), por coluna "dia|profissional". */
   temporarias?: TemporariasDaGrade;
 };
 
-export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar, temporarias = {} }: Props) {
+export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar, temporarias = {}, semValores = false }: Props) {
   // Colunas e filtros escolhidos continuam ao trocar de semana, dia ou visão (ver EscolhasDaSessao).
   const [guardadas] = useState(() => lerEscolhasDaSessao(dono));
   const [escolhaDeColunas, setEscolhaDeColunas] = useState<Record<string, boolean>>(guardadas?.colunas ?? {});
@@ -641,7 +643,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
             ajustarAgenda={ajustarAgenda}
             aoAjustarAgenda={setAjustarAgenda}
             opcoes={opcoesDosFiltros}
-            semValores={!!pessoal}
+            semValores={!!pessoal || semValores}
           />
         }
         opcoesDeVisao={
