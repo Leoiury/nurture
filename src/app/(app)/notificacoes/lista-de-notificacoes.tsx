@@ -252,8 +252,8 @@ function ConflitosDaAgendaAntiga({ conflitos, profissional }: { conflitos: Confl
           Horários com dois pacientes <span className="text-sm font-normal text-muted tabular-nums">{conflitos.length}</span>
         </h2>
         <p className="text-sm text-muted">
-          Na agenda que veio do sistema antigo, {profissional ? "você ficou" : "o profissional ficou"} com dois pacientes no mesmo horário. Confirme quem
-          realmente vem: o outro atendimento é excluído (fica guardado, e dá para desfazer).
+          Na agenda que veio do sistema antigo, {profissional ? "você ficou" : "o profissional ficou"} com dois pacientes no mesmo horário. Marque quem
+          realmente vem; pode ser os dois. O atendimento não marcado é excluído (fica guardado, e dá para desfazer).
         </p>
       </div>
       {[
@@ -275,21 +275,30 @@ function ConflitosDaAgendaAntiga({ conflitos, profissional }: { conflitos: Confl
   );
 }
 
+type Lado = "importado" | "app";
+
 function ItemDoConflito({ conflito: c, mostrarProfissional }: { conflito: Conflito; mostrarProfissional: boolean }) {
   const router = useRouter();
-  const [trabalhando, setTrabalhando] = useState<string | null>(null);
+  // Quem vem: um cartão por atendimento; os dois marcados = os dois vêm.
+  const [vem, setVem] = useState<Record<Lado, boolean>>({ importado: false, app: false });
+  const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const escolha = vem.importado && vem.app ? "ambos" : vem.importado ? "importado" : vem.app ? "app" : null;
 
-  async function resolver(manter: "ambos" | "importado" | "app") {
-    setTrabalhando(manter);
+  async function confirmar() {
+    if (!escolha) return;
+    setSalvando(true);
     setErro(null);
-    const r = await resolverConflito(c.importado.id, c.doApp.id, manter).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
-    setTrabalhando(null);
+    const r = await resolverConflito(c.importado.id, c.doApp.id, escolha).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
+    setSalvando(false);
     if (!r.ok) return setErro(r.erro);
     router.refresh();
   }
-  const rotulo = (manter: string, texto: string) => (trabalhando === manter ? "Salvando…" : texto);
-  const mesmoNome = c.importado.paciente === c.doApp.paciente;
+
+  const lados: { lado: Lado; origem: string; a: Conflito["importado"] }[] = [
+    { lado: "importado", origem: "Da agenda antiga", a: c.importado },
+    { lado: "app", origem: "Marcado no app", a: c.doApp },
+  ];
 
   return (
     <li aria-label={`Conflito: ${c.importado.paciente} e ${c.doApp.paciente}`} className={cartao}>
@@ -297,30 +306,46 @@ function ItemDoConflito({ conflito: c, mostrarProfissional }: { conflito: Confli
         {doAtendimento.format(new Date(c.importado.inicio)).replace(",", "")}
         {mostrarProfissional && <span className="font-normal text-muted"> · {c.profissional.nome}</span>}
       </p>
-      <ul className="flex flex-col gap-0.5">
-        <li>
-          <span className="font-medium">{c.importado.paciente}</span> <span className="text-muted">· {faixa(c.importado)} · da agenda antiga</span>
-        </li>
-        <li>
-          <span className="font-medium">{c.doApp.paciente}</span> <span className="text-muted">· {faixa(c.doApp)} · marcado no app</span>
-        </li>
-      </ul>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={!!trabalhando} onClick={() => void resolver("importado")} className={botaoSecundario}>
-          {rotulo("importado", mesmoNome ? "Só o da agenda antiga" : `Só ${c.importado.paciente} vem`)}
-        </button>
-        <button type="button" disabled={!!trabalhando} onClick={() => void resolver("app")} className={botaoSecundario}>
-          {rotulo("app", mesmoNome ? "Só o marcado no app" : `Só ${c.doApp.paciente} vem`)}
-        </button>
-        <button type="button" disabled={!!trabalhando} onClick={() => void resolver("ambos")} className={botaoSecundario}>
-          {rotulo("ambos", "Os dois vêm nesse horário")}
-        </button>
+      <p className="text-muted">Marque quem vem (pode marcar os dois):</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {lados.map(({ lado, origem, a }) => (
+          <label
+            key={lado}
+            data-lado={lado}
+            className={`flex cursor-pointer items-start gap-3 rounded-2xl p-3 ring-1 transition ${vem[lado] ? "bg-accent-soft ring-accent" : "bg-background ring-black/10 hover:ring-black/20"}`}
+          >
+            <input
+              type="checkbox"
+              checked={vem[lado]}
+              onChange={(e) => setVem({ ...vem, [lado]: e.target.checked })}
+              aria-label={`${a.paciente} vem (${origem.toLowerCase()})`}
+              className="mt-0.5 size-4 accent-[var(--accent)]"
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-semibold">{a.paciente}</span>
+              <span className="tabular-nums">{faixa(a)}</span>
+              <span className={`self-start rounded-full px-2 py-px text-xs font-medium ${lado === "importado" ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-sky-900"}`}>{origem}</span>
+            </span>
+          </label>
+        ))}
       </div>
-      {erro && (
-        <p role="alert" className="text-danger">
-          {erro}
-        </p>
-      )}
+      <p className="text-xs text-muted">
+        {escolha === "ambos"
+          ? "Os dois ficam na agenda nesse horário."
+          : escolha
+            ? "O atendimento não marcado é excluído (fica guardado, e dá para desfazer)."
+            : "Nenhum marcado ainda."}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!escolha || salvando} onClick={() => void confirmar()} className="rounded-full bg-accent px-4 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50">
+          {salvando ? "Salvando…" : "Confirmar"}
+        </button>
+        {erro && (
+          <p role="alert" className="text-danger">
+            {erro}
+          </p>
+        )}
+      </div>
     </li>
   );
 }

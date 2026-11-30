@@ -171,3 +171,13 @@ select criar_atendimentos(
   p_frequencia => 'semanal',
   p_sessoes => 8
 );
+
+-- Dia zero bem no passado: os testes montam a agenda (e as devolutivas) em relação a hoje.
+do $$
+begin
+  -- Só existe a partir da migration 20261201120000 (db reset --version mais antiga não tem).
+  if to_regclass('public.parametros') is not null then
+    update parametros set dia_zero = timestamptz '2000-01-01 00:00:00-03';
+  end if;
+end;
+$$;
