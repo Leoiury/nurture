@@ -106,7 +106,7 @@ test("só altera os próprios atendimentos, sem mexer no valor", async () => {
     ["profissional_mover_atendimento", { p_id: doColega, p_inicio: instante(dia, "10:00") }],
     ["profissional_alterar_status", { p_id: doColega, p_status: "atendido" }],
     ["profissional_desmarcar_atendimentos", { p_id: doColega, p_alcance: "este", p_motivo: "x" }],
-    ["profissional_solicitar_exclusao", { p_id: doColega, p_alcance: "este", p_motivo: "x" }],
+    ["profissional_excluir_atendimentos", { p_id: doColega, p_alcance: "este", p_motivo: "x" }],
   ] as const) {
     expect((await api.rpc(funcao, args)).error?.message, funcao).toContain("próprios atendimentos");
   }
@@ -223,7 +223,7 @@ test("ao arrastar, mostra em cinza os horários com outros e pergunta antes de m
   await contexto.close();
 });
 
-test("excluir vira pedido: some para ele e fica apagado até a confirmação", async ({ browser, page }) => {
+test("exclui direto, e a recepção e o ADM recebem o aviso", async ({ browser, page }) => {
   const segunda = segundaDaqui(24);
   const id = await novoAtendimento([eu], segunda, "09:00");
 
@@ -235,30 +235,90 @@ test("excluir vira pedido: some para ele e fica apagado até a confirmação", a
   const painel = painelDetalhes(dele);
   await expect(painel.getByText("Valor", { exact: true })).toHaveCount(0);
   await painel.getByRole("button", { name: "Excluir atendimento…" }).click();
-  await expect(painel).toContainText("a recepção confirma a exclusão");
+  await expect(painel).toContainText("a recepção e a direção recebem um aviso");
   await painel.getByLabel("Motivo da exclusão").fill("Marcado por engano");
   await painel.getByRole("button", { name: "Excluir", exact: true }).click();
   await expect(painel).toHaveCount(0);
   await dele.reload();
   await expect(cardDoPaciente(dele, NOME_PACIENTE)).toHaveCount(0);
+  // O profissional não vê os avisos da equipe.
+  await dele.goto("/notificacoes");
+  await expect(dele.getByRole("region", { name: "Avisos" })).toHaveCount(0);
   await contexto.close();
 
-  // Ainda não foi excluído de fato; quem não é profissional confirma.
-  expect((await admin.from("atendimentos").select("excluido_em").eq("id", id).single()).data!.excluido_em).toBeNull();
-  expect((await api.rpc("confirmar_exclusao", { p_id: id })).data).toBe(0);
-
+  // Excluído de fato, sem confirmação.
+  expect((await admin.from("atendimentos").select("excluido_em").eq("id", id).single()).data!.excluido_em).not.toBeNull();
   await page.goto(`/agenda?semana=${segunda}`);
-  const card = page.locator(`[data-atendimento="${id}"]`).first();
-  await expect(card).toHaveAttribute("data-esmaecido", "");
-  await card.click();
-  const doAdm = painelDetalhes(page);
-  await expect(doAdm).toContainText("Exclusão solicitada pelo profissional");
-  await expect(doAdm).toContainText("Marcado por engano");
-  await doAdm.getByRole("button", { name: "Confirmar exclusão" }).click();
-  await expect(doAdm).toHaveCount(0);
-  await expect.poll(async () => (await admin.from("atendimentos").select("excluido_em").eq("id", id).single()).data!.excluido_em).not.toBeNull();
+  await expect(page.locator(`[data-atendimento="${id}"]`)).toHaveCount(0);
+
+  // O aviso, para a recepção e o ADM.
+  const { data: aviso } = await admin.from("notificacoes").select("id, tipo, motivo, atendimentos").contains("atendimentos", JSON.stringify([{ id }])).single();
+  expect(aviso!.tipo).toBe("exclusao");
+  expect(aviso!.motivo).toBe("Marcado por engano");
+  await page.goto("/notificacoes");
+  const item = page.getByRole("region", { name: "Avisos" }).getByRole("listitem", { name: `Exclusão: ${NOME_PACIENTE}` }).filter({ hasText: "Marcado por engano" });
+  await expect(item).toContainText("excluiu 1 atendimento de");
+  await item.getByRole("button", { name: "Marcar como lido" }).click();
+  await expect(item.getByRole("button", { name: "Marcar como lido" })).toHaveCount(0);
 });
 
+
+test("lança em vários dias, cola e desfaz com Ctrl+Z, e a recepção vê na agenda completa", async ({ browser, page }) => {
+  const segunda = segundaDaqui(25);
+  const nome = `Paciente Vários Dias Prof ${n}`;
+  const contexto = await browser.newContext({ storageState: { cookies: [], origins: [] }, locale: "pt-BR", timezoneId: "America/Sao_Paulo" });
+  const dele = await contexto.newPage();
+  await entrar(dele);
+  await dele.goto(`/agenda?semana=${segunda}`);
+  await dele.getByRole("button", { name: "Novo atendimento" }).click();
+  await dele.getByRole("menuitem", { name: "Agendar um atendimento" }).click();
+  // Paciente novo, cadastrado ali mesmo (o profissional não escolhe plano).
+  await painelNovo(dele).getByRole("button", { name: "+ Novo" }).click();
+  await painelNovo(dele).getByLabel("Nome do paciente").fill(nome);
+  await painelNovo(dele).getByRole("button", { name: "Cadastrar" }).click();
+  await expect(painelNovo(dele).getByRole("textbox", { name: "Paciente", exact: true })).toHaveValue(nome);
+  const form = painelNovo(dele);
+  await form.getByLabel("Data", { exact: true }).fill(segunda);
+  await form.getByLabel("Início", { exact: true }).fill("08:00");
+  await form.getByRole("button", { name: "+ Outro dia" }).click();
+  await form.getByRole("group", { name: "Dia 2" }).getByLabel("Data do dia 2").fill(somarDias(segunda, 3));
+  await form.getByRole("group", { name: "Dia 2" }).getByLabel("Início do dia 2").fill("16:00");
+  await form.getByRole("button", { name: "Salvar 2 atendimentos" }).click();
+  await expect(form).toBeHidden();
+  await expect(cardDoPaciente(dele, nome)).toHaveCount(2);
+
+  const { data: paciente } = await admin.from("pacientes").select("id").eq("nome", nome).single();
+  const doPaciente = async () =>
+    (await admin.from("atendimentos").select("id, inicio, atendimento_profissionais(profissional_id)").eq("paciente_id", paciente!.id).is("excluido_em", null).order("inicio")).data!;
+  const criados = await doPaciente();
+  expect(criados.map((a) => new Date(a.inicio).getTime())).toEqual([new Date(instante(segunda, "08:00")).getTime(), new Date(instante(somarDias(segunda, 3), "16:00")).getTime()]);
+  for (const a of criados) expect(a.atendimento_profissionais.map((p) => p.profissional_id)).toEqual([eu]);
+
+  // Copia o de segunda, cola na terça às 08:00 e desfaz pelo teclado.
+  await dele.locator(`button[data-atendimento="${criados[0].id}"]`).click();
+  await dele.keyboard.press("Control+c");
+  await dele.keyboard.press("Escape");
+  await expect(painelDetalhes(dele)).toHaveCount(0);
+  const card = dele.locator(`button[data-atendimento="${criados[0].id}"]`);
+  const caixa = (await card.boundingBox())!;
+  const terca = (await dele.locator(`[data-coluna="${somarDias(segunda, 1)}|${eu}"]`).boundingBox())!;
+  await dele.mouse.click(terca.x + terca.width / 2, caixa.y + caixa.height / 2);
+  await expect(dele.locator("[data-cursor]")).toHaveAttribute("data-cursor", new RegExp(`^${somarDias(segunda, 1)}\|${eu}\|`));
+  await dele.keyboard.press("Control+v");
+  await expect(dele.getByRole("status").filter({ hasText: "Colado: 1 atendimento" })).toBeVisible();
+  await expect.poll(async () => (await doPaciente()).length).toBe(3);
+  await dele.keyboard.press("Control+z");
+  await expect(dele.getByRole("status").filter({ hasText: "Colagem desfeita" })).toBeVisible();
+  await expect.poll(async () => (await doPaciente()).length).toBe(2);
+  // Desfazer não gera aviso de exclusão para a equipe.
+  const { count } = await admin.from("notificacoes").select("id", { count: "exact", head: true }).eq("paciente_id", paciente!.id);
+  expect(count).toBe(0);
+  await contexto.close();
+
+  // A recepção/ADM vê os dois na agenda completa.
+  await page.goto(`/agenda?semana=${segunda}`);
+  for (const a of criados) await expect(page.locator(`button[data-atendimento="${a.id}"]`)).toHaveCount(1);
+});
 test("ADM que também atende alterna entre a agenda completa e o próprio calendário", async ({ browser }) => {
   const segunda = segundaDaqui(26);
   await novoAtendimento([eu], segunda, "09:00");
@@ -291,17 +351,4 @@ test("ADM que também atende alterna entre a agenda completa e o próprio calend
 
   await contexto.close();
   await admin.auth.admin.deleteUser(criado.data.user.id);
-});
-
-test("recusar o pedido traz o atendimento de volta", async ({ page }) => {
-  const segunda = segundaDaqui(25);
-  const id = await novoAtendimento([eu], segunda, "09:00");
-  expect((await api.rpc("profissional_solicitar_exclusao", { p_id: id, p_alcance: "este", p_motivo: "Engano" })).error).toBeNull();
-  expect((await api.from("atendimentos_equipe").select("id").eq("id", id)).data).toEqual([]);
-
-  await page.goto(`/agenda?semana=${segunda}`);
-  await page.locator(`[data-atendimento="${id}"]`).first().click();
-  await painelDetalhes(page).getByRole("button", { name: "Manter atendimento" }).click();
-  await expect(painelDetalhes(page).getByRole("region", { name: "Pedido de exclusão" })).toHaveCount(0);
-  expect((await api.from("atendimentos_equipe").select("id").eq("id", id)).data).toHaveLength(1);
 });

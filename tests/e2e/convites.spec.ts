@@ -138,7 +138,7 @@ test("pela ficha: o ADM escolhe o tipo, a pessoa cria usuário e senha, e entra 
   await page.goto(`/profissionais/${prof.id}`);
   const acesso = page.getByRole("region", { name: "Acesso" });
   await acesso.getByRole("button", { name: "Gerar login" }).click();
-  await acesso.getByRole("radio", { name: /^Limitado/ }).check();
+  await acesso.getByRole("radio", { name: /^Recepção/ }).check();
   await acesso.getByRole("button", { name: "Salvar" }).click();
   await expect(acesso.getByRole("link", { name: "Enviar pelo WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/5511987654321\?text=/);
   const link = (await acesso.getByRole("textbox", { name: "Mensagem" }).inputValue()).match(/https?:\/\/\S+\/cadastro\/\S+/)![0];
@@ -240,18 +240,26 @@ test("link vencido, cancelado, trocado ou inventado não abre", async ({ browser
   await naoVale(new URL(`/cadastro/${"a".repeat(43)}`, segundo).href);
 });
 
-test("só ADM gera link, e quem não é ADM não lê os convites", async ({ browser, page }) => {
+test("a recepção gera link (menos de ADM); o profissional não lê os convites", async ({ browser, page }) => {
   const prof = await novoProfissional();
   await gerarLink(page, prof.nome);
 
-  const email = `limitado.${n}@teste.local`;
-  const criado = await admin.auth.admin.createUser({ email, password: SENHA, email_confirm: true });
-  logins.push(criado.data.user!.id);
+  // Profissional: não lê nem cria convites.
+  const emailProf = `prof.convites.${n}@teste.local`;
+  const doProf = await admin.auth.admin.createUser({ email: emailProf, password: SENHA, email_confirm: true, app_metadata: { perfil: "profissional" } });
+  logins.push(doProf.data.user!.id);
+  await admin.from("usuarios").update({ perfil: "profissional", profissional_id: prof.id }).eq("id", doProf.data.user!.id);
   const api = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  await api.auth.signInWithPassword({ email, password: SENHA });
+  await api.auth.signInWithPassword({ email: emailProf, password: SENHA });
   expect((await api.from("convites").select("id")).data).toEqual([]);
   expect((await api.from("convites").insert({ profissional_id: prof.id, token_hash: `x${n}`, expira_em: "2099-01-01T00:00:00Z" })).error).not.toBeNull();
 
+  // Recepção: vê o acesso do profissional e gera link, mas não de administrador.
+  const email = `limitado.${n}@teste.local`;
+  const criado = await admin.auth.admin.createUser({ email, password: SENHA, email_confirm: true, app_metadata: { perfil: "limitado" } });
+  logins.push(criado.data.user!.id);
+  await admin.from("usuarios").update({ perfil: "limitado" }).eq("id", criado.data.user!.id);
+  const outro = await novoProfissional();
   const contexto = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const pagina = await contexto.newPage();
   await pagina.goto("/login?manual");
@@ -259,10 +267,11 @@ test("só ADM gera link, e quem não é ADM não lê os convites", async ({ brow
   await pagina.getByLabel("Senha").fill(SENHA);
   await pagina.getByRole("button", { name: "Entrar" }).click();
   await expect(pagina).toHaveURL(/\/agenda/);
-  await pagina.goto("/configuracoes/usuarios");
-  await expect(pagina.getByRole("region", { name: "Convites para profissionais" })).toHaveCount(0);
-  await pagina.goto(`/profissionais/${prof.id}`);
-  await expect(pagina.getByRole("heading", { level: 1 })).toContainText(prof.nome);
-  await expect(pagina.getByRole("region", { name: "Acesso" })).toHaveCount(0);
+  await pagina.goto(`/profissionais/${outro.id}`);
+  const acesso = pagina.getByRole("region", { name: "Acesso" });
+  await expect(acesso).toBeVisible();
+  await acesso.getByRole("button", { name: "Gerar login" }).click();
+  await expect(acesso.getByRole("radio", { name: /^Profissional/ })).toBeVisible();
+  await expect(acesso.getByRole("radio", { name: /^Administrador/ })).toHaveCount(0);
   await contexto.close();
 });

@@ -49,7 +49,7 @@ test("mudar o plano: padrão do paciente e atendimentos futuros", async ({ page 
   await criarAtendimento(page, { nome, dia: 1, hora: "11:45", sessoes: 3 });
 
   const edicao = await editarAtendimento(page, nome);
-  await edicao.getByLabel("Plano").selectOption({ label: "Unimed - Reembolso" });
+  await edicao.getByLabel("Plano", { exact: true }).selectOption({ label: "Unimed - Reembolso" });
   await expect(edicao.getByLabel("Valor (R$)")).toHaveValue("200");
   await edicao.getByRole("button", { name: "Salvar alterações" }).click();
   const confirmar = edicao.getByRole("region", { name: "Confirmar plano e valor" });

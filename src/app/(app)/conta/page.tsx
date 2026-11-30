@@ -32,7 +32,7 @@ export default async function ContaPage() {
           <dt className="text-muted">E-mail</dt>
           <dd className="break-words">{u.email}</dd>
           <dt className="text-muted">Perfil</dt>
-          <dd>{u.perfil === "adm" ? "Administrador" : u.perfil === "profissional" ? "Profissional" : "Limitado"}</dd>
+          <dd>{u.perfil === "adm" ? "Administrador" : u.perfil === "profissional" ? "Profissional" : "Recepção"}</dd>
           {profissional && (
             <>
               <dt className="text-muted">Profissional</dt>
@@ -64,7 +64,8 @@ export default async function ContaPage() {
           </Link>
         </section>
       )}
-      {u.perfil === "profissional" && <CoresDoCalendario iniciais={coresDoStatus(u.coresStatus)} />}
+      {/* Profissional: cores do calendário. ADM e recepção: usadas ao escolher "Status" nas cores da agenda. */}
+      <CoresDoCalendario iniciais={coresDoStatus(u.coresStatus)} />
       {u.profissionalId && u.perfil !== "limitado" && <PastaDeExportacao />}
       <TrocarSenha />
     </div>

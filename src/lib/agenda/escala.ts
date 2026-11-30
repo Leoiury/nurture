@@ -87,3 +87,33 @@ export function escalaDasJornadas(jornadas: { dia_semana: number; hora_inicio: s
   for (const dia of Object.keys(escala)) escala[Number(dia)] = unir(escala[Number(dia)]!);
   return escala;
 }
+
+/** Alteração temporária da escala: no período (datas inclusive), vale `escala` no lugar da semanal ({} = sem horário nenhum). */
+export type EscalaTemporaria = { id: string; inicio: string; fim: string; motivo: string; escala: Escala };
+/** Escala semanal (null: expediente padrão) e as alterações temporárias do profissional. */
+export type EscalasDoProfissional = { semanal: Escala | null; temporarias: EscalaTemporaria[] };
+
+/** A alteração temporária que vale na data, se houver. */
+export function temporariaNaData(e: EscalasDoProfissional | undefined, data: string): EscalaTemporaria | undefined {
+  return e?.temporarias.find((t) => t.inicio <= data && data <= t.fim);
+}
+
+/** Intervalos de trabalho na data, contando a alteração temporária (se houver), feriados e recessos. */
+export function escalaNaData(e: EscalasDoProfissional | undefined, data: string, especial?: DiaEspecial[]): Intervalo[] {
+  const temporaria = temporariaNaData(e, data);
+  return escalaDoDia(temporaria ? temporaria.escala : (e?.semanal ?? null), data, especial);
+}
+
+/** Partes do intervalo [inicio, fim) fora dos intervalos de trabalho. */
+export function foraDosIntervalos(inicio: number, fim: number, trabalho: Intervalo[]): Intervalo[] {
+  const r: Intervalo[] = [];
+  let cursor = inicio;
+  for (const i of unir(trabalho)) {
+    if (i.fim <= cursor) continue;
+    if (i.inicio >= fim) break;
+    if (i.inicio > cursor) r.push({ inicio: cursor, fim: i.inicio });
+    cursor = Math.max(cursor, i.fim);
+  }
+  if (cursor < fim) r.push({ inicio: cursor, fim });
+  return r;
+}

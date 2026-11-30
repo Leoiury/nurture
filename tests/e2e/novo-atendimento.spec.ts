@@ -30,16 +30,19 @@ async function cadastrarPacienteNovo(page: Page, nome: string) {
   await expect(painel(page).getByLabel("Paciente")).toHaveValue(nome);
 }
 
-test("mostra o que falta para marcar, e cada item fica verde quando cumprido", async ({ page }) => {
+test("ao tentar salvar, mostra o que falta; cada item fica verde e a lista some quando completa", async ({ page }) => {
   await abrirPainel(page);
   const lista = painel(page).getByRole("list", { name: "Para marcar" });
   const item = (texto: string) => lista.getByRole("listitem").filter({ hasText: texto });
+  const salvar = painel(page).getByRole("button", { name: "Salvar", exact: true });
+  await expect(lista).toHaveCount(0);
+  await expect(salvar).toHaveAttribute("data-incompleto", "");
+  await salvar.click();
   await expect(item("Selecionar paciente")).toContainText("pendente");
   await expect(item("Selecionar profissional")).toContainText("pendente");
   await expect(item("Selecionar horário")).toContainText("pendente");
   // A data já vem com hoje.
   await expect(item("Selecionar data")).toContainText("feito");
-  await expect(painel(page).getByRole("button", { name: "Salvar", exact: true })).toBeDisabled();
 
   await cadastrarPacienteNovo(page, `Teste Requisitos ${Date.now()}`);
   await expect(item("Selecionar paciente")).toContainText("feito");
@@ -47,8 +50,8 @@ test("mostra o que falta para marcar, e cada item fica verde quando cumprido", a
   await painel(page).getByLabel("Profissionais").selectOption({ index: 1 });
   await expect(item("Selecionar profissional")).toContainText("feito");
   await painel(page).getByLabel("Início").fill("12:30");
-  await expect(item("Selecionar horário")).toContainText("feito");
-  await expect(painel(page).getByRole("button", { name: "Salvar", exact: true })).toBeEnabled();
+  await expect(lista).toHaveCount(0);
+  await expect(salvar).not.toHaveAttribute("data-incompleto");
 });
 
 test("cria um atendimento avulso com paciente novo e ele aparece na agenda", async ({ page }) => {

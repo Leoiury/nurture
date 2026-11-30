@@ -1,6 +1,5 @@
-import Link from "next/link";
 import type { Metadata } from "next";
-import { ehProfissional, usuarioAtual } from "@/lib/auth/usuario";
+import { ehProfissional, semValores } from "@/lib/auth/usuario";
 import { pacientesOcultosParaMim } from "@/lib/pacientes-ocultos";
 import { createClient } from "@/lib/supabase/server";
 import { ListaDePacientes, type PacienteDaLista } from "./lista-de-pacientes";
@@ -14,22 +13,17 @@ const LISTA_SEM_VALOR = "id, nome, responsavel, data_nascimento, celular, ativo,
 export default async function PacientesPage({ searchParams }: PageProps<"/pacientes">) {
   const { visao } = await searchParams;
   const supabase = await createClient();
-  const eu = await usuarioAtual();
-  const semPlano = await ehProfissional();
-  const [{ data, error }, pedidos, ocultos] = await Promise.all([
+  // Recepção e profissional leem o plano pela view sem valores; só o profissional não o vê.
+  const [semPlano, semValor] = await Promise.all([ehProfissional(), semValores()]);
+  const [{ data, error }, ocultos] = await Promise.all([
     supabase
       .from("pacientes")
-      .select(semPlano ? LISTA_SEM_VALOR : LISTA)
+      .select(semValor ? LISTA_SEM_VALOR : LISTA)
       .order("nome")
       .limit(5000),
-    // Em aberto: para a recepção e o ADM, todos; para o profissional, os dele.
-    (eu?.profissionalId && semPlano
-      ? supabase.from("inativacoes_pedidas").select("paciente_id").is("decisao", null).eq("profissional_id", eu.profissionalId)
-      : supabase.from("inativacoes_pedidas").select("paciente_id").is("decisao", null)),
     pacientesOcultosParaMim(),
   ]);
-  if (error || pedidos.error) throw new Error("Não foi possível carregar os pacientes.");
-  const comPedido = new Set(pedidos.data.map((p) => p.paciente_id));
+  if (error) throw new Error("Não foi possível carregar os pacientes.");
 
   const pacientes: PacienteDaLista[] = data.map((p) => ({
     id: p.id,
@@ -37,9 +31,9 @@ export default async function PacientesPage({ searchParams }: PageProps<"/pacien
     responsavel: p.responsavel,
     dataNascimento: p.data_nascimento,
     celular: p.celular,
-    // Para quem pediu a inativação, o paciente já está entre os inativos.
-    ativo: p.ativo && !ocultos.has(p.id),
-    inativacaoPedida: comPedido.has(p.id),
+    ativo: p.ativo,
+    // O profissional ocultou: fica junto com os inativos, para ele.
+    oculto: ocultos.has(p.id),
     plano: semPlano ? null : p.plano,
     nivel: p.nivel_cadastral,
     pendencias: semPlano ? p.pendencias_cadastrais.filter((x) => x !== "plano") : p.pendencias_cadastrais,
@@ -47,11 +41,6 @@ export default async function PacientesPage({ searchParams }: PageProps<"/pacien
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 sm:px-6">
-      {eu?.profissionalId && eu.perfil !== "limitado" && (
-        <Link href="/anamnese" className="self-end rounded-full bg-black/[0.04] px-4 py-2 text-sm font-medium hover:bg-black/[0.07]">
-          Nova anamnese
-        </Link>
-      )}
       <ListaDePacientes pacientes={pacientes} visao={visao === "cadastro" ? "cadastro" : "lista"} semPlano={semPlano} />
     </div>
   );

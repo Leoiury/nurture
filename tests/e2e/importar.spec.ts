@@ -67,15 +67,14 @@ test("importar agenda: correspondências, meses, divergência e versão do app m
   await resumo.getByRole("button", { name: /^Importar 1 mês$/ }).click();
   await expect(page.getByRole("status", { name: "Resultado da importação" })).toContainText("2 novos");
 
-  // 3) Na agenda: os importados aparecem e a sobreposição tem a linha vermelha.
+  // 3) Na agenda: os importados aparecem.
   await page.goto("/agenda");
   await expect(cardDoPaciente(page, nomes.a)).toHaveCount(1);
   await expect(cardDoPaciente(page, nomes.c)).toHaveCount(0); // mês não marcado
-  await expect(cardDoPaciente(page, doApp)).toHaveAttribute("data-divergencia", "");
-  await expect(cardDoPaciente(page, doApp)).toHaveAttribute("aria-label", /Divergência: mesmo horário que Importado A/);
-  const coluna = page.locator("[data-coluna]").filter({ has: page.locator(`button[aria-label*=" · ${doApp} · "]`) });
-  // Ao menos a deste par (no banco local, execuções anteriores deixam outros no mesmo horário).
-  await expect(coluna.locator("svg[data-linhas-divergencia] line")).not.toHaveCount(0);
+  // A sobreposição com o marcado no app vai para a revisão da agenda antiga (Notificações).
+  await page.goto("/notificacoes");
+  await expect(page.getByRole("region", { name: "Agenda antiga" }).getByRole("listitem", { name: `Conflito: ${nomes.a} e ${doApp}` })).toBeVisible();
+  await page.goto("/agenda");
 
   // 4) Modificado no app (desmarcado): numa nova importação, vale a versão do app.
   await cardDoPaciente(page, nomes.b).dispatchEvent("click");

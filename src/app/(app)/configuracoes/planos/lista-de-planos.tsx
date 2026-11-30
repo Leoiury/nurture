@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PALETA_PLANOS } from "@/lib/agenda/cores";
 import { AREAS, lerValor, type Area } from "@/lib/agenda/valores";
-import { excluirPlano, salvarPlano } from "./actions";
+import { definirExigeGuia, excluirPlano, salvarPlano } from "./actions";
 
 export type PlanoDaLista = {
   id: string;
@@ -24,12 +24,14 @@ function plural(n: number, singular: string, pluralTexto: string) {
   return `${n} ${n === 1 ? singular : pluralTexto}`;
 }
 
-export function ListaDePlanos({ planos }: { planos: PlanoDaLista[] }) {
+/** semValores: a recepção vê os planos sem valores e só marca se exigem guia. */
+export function ListaDePlanos({ planos, semValores = false }: { planos: PlanoDaLista[]; semValores?: boolean }) {
   const [editando, setEditando] = useState<PlanoDaLista | "novo" | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   return (
     <>
+      {!semValores && (
       <div className="flex justify-end">
         <button
           type="button"
@@ -39,6 +41,7 @@ export function ListaDePlanos({ planos }: { planos: PlanoDaLista[] }) {
           + Novo plano
         </button>
       </div>
+      )}
       {aviso && (
         <p role="status" className="rounded-xl bg-accent-soft px-4 py-2 text-sm text-accent">
           {aviso}
@@ -60,21 +63,24 @@ export function ListaDePlanos({ planos }: { planos: PlanoDaLista[] }) {
                   {!p.ativo && <span className="ml-2 rounded-full bg-black/5 px-2 py-px text-[11px] font-normal text-muted">inativo</span>}
                 </span>
                 <span className="text-muted">
-                  {p.duracaoMin} min · {p.valor != null ? moeda.format(p.valor) : "sem valor padrão"}
+                  {p.duracaoMin} min{!semValores && <> · {p.valor != null ? moeda.format(p.valor) : "sem valor padrão"}</>}
                 </span>
               </span>
+              {!semValores && (
               <span className="hidden text-right text-xs text-muted sm:block">
                 {plural(p.atendimentos, "atendimento", "atendimentos")}
                 <br />
                 {plural(p.pacientes, "paciente", "pacientes")}
               </span>
+              )}
             </button>
           </li>
         ))}
         {planos.length === 0 && <li className="px-4 py-6 text-sm text-muted">Nenhum plano cadastrado.</li>}
       </ul>
 
-      {editando && (
+      {editando && editando !== "novo" && semValores && <PainelExigeGuia key={editando.id} plano={editando} aoFechar={() => setEditando(null)} />}
+      {editando && !semValores && (
         <PainelDoPlano
           key={editando === "novo" ? "novo" : editando.id}
           plano={editando === "novo" ? null : editando}
@@ -321,6 +327,78 @@ function PainelDoPlano({ plano, aoFechar, aoReajustar }: { plano: PlanoDaLista |
               disabled={salvando || !nome.trim()}
               className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50"
             >
+              {salvando ? "Salvando…" : "Salvar"}
+            </button>
+          </div>
+        </form>
+      </aside>
+    </>
+  );
+}
+
+/** Recepção: só a marca "exige guia" (nome, cor, duração e valores ficam com o ADM). */
+function PainelExigeGuia({ plano, aoFechar }: { plano: PlanoDaLista; aoFechar: () => void }) {
+  const [exigeGuia, setExigeGuia] = useState(plano.exigeGuia);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === "Escape") aoFechar();
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [aoFechar]);
+
+  async function salvar() {
+    setSalvando(true);
+    setErro(null);
+    const r = await definirExigeGuia(plano.id, exigeGuia).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
+    setSalvando(false);
+    if (!r.ok) return setErro(r.erro);
+    aoFechar();
+  }
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-black/20" onClick={aoFechar} aria-hidden />
+      <aside role="dialog" aria-modal="true" aria-label="Editar plano" className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col bg-surface shadow-2xl">
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            <span className="size-4 shrink-0 rounded-md ring-1 ring-black/10" style={{ background: plano.cor }} aria-hidden />
+            {plano.nome}
+          </h2>
+          <button type="button" onClick={aoFechar} className="rounded-full px-2 py-1 text-muted hover:bg-background" aria-label="Fechar">
+            ✕
+          </button>
+        </div>
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar();
+          }}
+        >
+          <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 text-sm">
+            <label className="flex cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={exigeGuia} onChange={(e) => setExigeGuia(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+              <span>
+                Exige guia
+                <span className="block text-xs text-muted">Atendimentos deste plano sem guia ganham um alerta vermelho no card e o botão Gerar guia.</span>
+              </span>
+            </label>
+            <p className="text-xs text-muted">Nome, cor, duração e valores do plano são alterados pelo ADM.</p>
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
+            {erro && (
+              <p role="alert" className="mr-auto text-sm text-danger">
+                {erro}
+              </p>
+            )}
+            <button type="button" onClick={aoFechar} className="rounded-full bg-black/[0.04] px-4 py-2 text-sm font-medium hover:bg-black/[0.07]">
+              Cancelar
+            </button>
+            <button type="submit" disabled={salvando} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white hover:brightness-110 disabled:opacity-50">
               {salvando ? "Salvando…" : "Salvar"}
             </button>
           </div>
