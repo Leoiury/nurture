@@ -78,7 +78,12 @@ test("o profissional confirma quem vem nos horários com dois pacientes", async 
   await expect(secao.getByRole("listitem", { name: /^Conflito:/ })).toHaveCount(2);
 
   // Só o novo vem: o da agenda antiga é excluído, e a equipe recebe o aviso.
-  await futuro.getByRole("button", { name: `Só ${novo.nome} vem` }).click();
+  // Um cartão por atendimento, com nome, horário e origem; nada marcado, nada a confirmar.
+  await expect(futuro.locator("[data-lado=importado]")).toContainText("Da agenda antiga");
+  await expect(futuro.locator("[data-lado=app]")).toContainText("Marcado no app");
+  await expect(futuro.getByRole("button", { name: "Confirmar" })).toBeDisabled();
+  await futuro.getByRole("checkbox", { name: `${novo.nome} vem (marcado no app)` }).check();
+  await futuro.getByRole("button", { name: "Confirmar" }).click();
   await expect(futuro).toHaveCount(0);
   const { data: saiu } = await admin.from("atendimentos").select("excluido_em, motivo_exclusao").eq("id", importadoFuturo).single();
   expect(saiu!.excluido_em).not.toBeNull();
@@ -87,7 +92,10 @@ test("o profissional confirma quem vem nos horários com dois pacientes", async 
   expect((await admin.from("notificacoes").select("id").contains("atendimentos", JSON.stringify([{ id: importadoFuturo }]))).data).toHaveLength(1);
 
   // Atendimento em dupla: os dois ficam, e o par sai da lista.
-  await passado.getByRole("button", { name: "Os dois vêm nesse horário" }).click();
+  await passado.getByRole("checkbox", { name: `${grupoA.nome} vem (da agenda antiga)` }).check();
+  await passado.getByRole("checkbox", { name: `${grupoB.nome} vem (marcado no app)` }).check();
+  await expect(passado).toContainText("Os dois ficam na agenda");
+  await passado.getByRole("button", { name: "Confirmar" }).click();
   await expect(secao).toHaveCount(0);
 
   // A recepção e o ADM veem os de todos (este já resolvido não aparece).
