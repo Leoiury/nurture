@@ -5,7 +5,7 @@
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { revalidatePath } from "next/cache";
 import { carregarDiasEspeciais, carregarEscalas } from "@/lib/agenda/dados";
-import { escalaDoDia, intersecao } from "@/lib/agenda/escala";
+import { escalaNaData, intersecao } from "@/lib/agenda/escala";
 import { semExpediente } from "@/lib/agenda/feriados";
 import { horariosEmSequencia, horariosLivres, type Ocupacao } from "@/lib/agenda/horarios-livres";
 import { MAXIMO_DE_SESSOES, candidatasDaSerie, datasDaSerie, datasSemBloqueios, type FimDaSerie, type Frequencia } from "@/lib/agenda/recorrencia";
@@ -14,7 +14,7 @@ import { FUSO, ehDataValida, formatarHora, inicioDoDiaISO, instanteNoFuso, parte
 import type { ArgsCriar, Exibicao } from "@/lib/agenda/planejamento";
 import { fimDaCopia } from "@/lib/agenda/copiar";
 import type { Database } from "@/lib/supabase/database.types";
-import { ehAdm, ehProfissional, usuarioAtual } from "@/lib/auth/usuario";
+import { ehAdm, ehProfissional, semValores, usuarioAtual } from "@/lib/auth/usuario";
 import { createClient } from "@/lib/supabase/server";
 
 type Status = Database["public"]["Enums"]["status_atendimento"];
@@ -26,14 +26,14 @@ const PLANOS_SEM_VALOR = "id, nome, cor, duracao_padrao_min, ativo" as typeof PL
 /** Listas do formulário: pacientes, profissionais, planos e tipos (só ativos). */
 export async function opcoesDoFormulario() {
   const supabase = await createClient();
-  const semValores = await ehProfissional();
+  const semValor = await semValores();
   const [pacientes, profissionais, planos, tipos] = await Promise.all([
     supabase.from("pacientes").select("id, nome, responsavel, plano_id").eq("ativo", true).order("nome"),
     supabase.from("profissionais").select("id, nome, especialidade").eq("ativo", true).order("nome"),
     // Todos os planos: os inativos só aparecem quando já estão no atendimento/paciente.
     supabase
-      .from((semValores ? "planos_equipe" : "planos") as "planos")
-      .select(semValores ? PLANOS_SEM_VALOR : PLANOS_DO_FORMULARIO)
+      .from((semValor ? "planos_equipe" : "planos") as "planos")
+      .select(semValor ? PLANOS_SEM_VALOR : PLANOS_DO_FORMULARIO)
       .order("nome"),
     supabase.from("tipos_atendimento").select("id, nome, area, cor, abre_anamnese, cobrar, vinculos:tipos_atendimento_profissionais(profissional_id)").eq("ativo", true).order("nome"),
   ]);
@@ -49,7 +49,7 @@ export async function opcoesDoFormulario() {
     cobrar: t.cobrar,
   }));
   // "Anteriores e futuros" nos ajustes de valor: só administradores.
-  return { pacientes: pacientes.data!, profissionais: profissionais.data!, planos: planos.data!, tipos: tiposComProfissionais, ehAdm: await ehAdm(), semValores, meuProfissional: semValores ? ((await usuarioAtual())?.profissionalId ?? null) : null };
+  return { pacientes: pacientes.data!, profissionais: profissionais.data!, planos: planos.data!, tipos: tiposComProfissionais, ehAdm: await ehAdm(), semValores: semValor, profissional: await ehProfissional(), meuProfissional: (await ehProfissional()) ? ((await usuarioAtual())?.profissionalId ?? null) : null };
 }
 
 export type OpcoesDoFormulario = Awaited<ReturnType<typeof opcoesDoFormulario>>;
@@ -227,7 +227,7 @@ export async function criarAtendimentos(novo: NovoAtendimento): Promise<Resultad
   if (!preparado.ok) return preparado;
 
   const supabase = await createClient();
-  if (await ehProfissional()) {
+  if (await semValores()) {
     // O valor vem do plano, no banco.
     const args = { ...preparado.args };
     delete args.p_valor;
@@ -257,7 +257,7 @@ export async function criarEmSequencia(novos: NovoAtendimento[]): Promise<Result
   }
   const supabase = await createClient();
   // O valor do profissional vem do plano, no banco.
-  const { data, error } = (await ehProfissional())
+  const { data, error } = (await semValores())
     ? await supabase.rpc("profissional_criar_em_lote", { p_itens: itens })
     : await supabase.rpc("criar_atendimentos_em_sequencia", { p_itens: itens });
   if (error) return { ok: false, erro: `Não foi possível salvar: ${error.message}` };
@@ -345,7 +345,7 @@ export async function buscarHorariosLivres(b: BuscaDeHorarios): Promise<{ sugest
   for (let d = inicio; d <= fim; d = somarDias(d, 1)) if (!semExpediente(especiais[d])) dias.push(d);
   // Um grupo trabalha junto só onde a escala de todos coincide.
   const expedienteDo = (grupo: string[], data: string) =>
-    grupo.map((id) => escalaDoDia(escalas.get(id) ?? null, data, especiais[data])).reduce((a, b) => intersecao(a, b));
+    grupo.map((id) => escalaNaData(escalas.get(id), data, especiais[data])).reduce((a, b) => intersecao(a, b));
 
   const ocupacao = new Map<string, Ocupacao[]>();
   const ocupacaoDoPaciente: Ocupacao[] = [];
@@ -386,11 +386,11 @@ export async function duplicarAtendimento(
   destino: { data: string; hora: string; profissionalId: string },
 ): Promise<{ ok: true; novo: NovoAtendimento; exibicao: Exibicao } | { ok: false; erro: string }> {
   const supabase = await createClient();
-  const semValores = await ehProfissional();
+  const semValor = await semValores();
   const { data: a, error } = await supabase
-    .from(semValores ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
+    .from(semValor ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
     .select(
-      (semValores
+      (semValor
         ? "inicio, fim, paciente_id, plano_id, tipo_id, paciente:pacientes(nome), plano:planos_equipe(nome, cor), tipo:tipos_atendimento(nome, cor, area), recorrencia:recorrencias(frequencia, data_inicio, data_fim, sessoes)"
         : "inicio, fim, valor, paciente_id, plano_id, tipo_id, paciente:pacientes(nome), plano:planos(nome, cor), tipo:tipos_atendimento(nome, cor, area), recorrencia:recorrencias(frequencia, data_inicio, data_fim, sessoes)") as "inicio, fim, valor, paciente_id, plano_id, tipo_id, paciente:pacientes(nome), plano:planos(nome, cor), tipo:tipos_atendimento(nome, cor, area), recorrencia:recorrencias(frequencia, data_inicio, data_fim, sessoes)",
     )
@@ -416,7 +416,7 @@ export async function duplicarAtendimento(
       planoId: a.plano_id,
       tipoId: a.tipo_id,
       // O profissional não vê valores: o do plano é aplicado no banco.
-      valor: semValores ? null : (a.valor ?? null),
+      valor: semValor ? null : (a.valor ?? null),
       status: "marcado",
       observacao: "",
     },
@@ -432,4 +432,29 @@ export async function desfazerColagem(ids: string[]): Promise<{ ok: true; quanti
   if (error) return { ok: false, erro: error.message };
   revalidatePath("/agenda");
   return { ok: true, quantidade: data };
+}
+
+/** Alterações temporárias da escala (férias, outro horário) dos profissionais que tocam o período. */
+export async function escalasTemporariasNoPeriodo(
+  profissionalIds: string[],
+  inicio: string,
+  fim: string,
+): Promise<{ profissionalId: string; motivo: string; inicio: string; fim: string; semHorario: boolean }[]> {
+  if (profissionalIds.length === 0 || !ehDataValida(inicio) || !ehDataValida(fim)) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("escalas_temporarias")
+    .select("profissional_id, motivo, data_inicio, data_fim, intervalos")
+    .in("profissional_id", profissionalIds)
+    .lte("data_inicio", fim)
+    .gte("data_fim", inicio)
+    .order("data_inicio");
+  if (error) return [];
+  return data.map((t) => ({
+    profissionalId: t.profissional_id,
+    motivo: t.motivo,
+    inicio: t.data_inicio,
+    fim: t.data_fim,
+    semHorario: (t.intervalos as unknown[]).length === 0,
+  }));
 }

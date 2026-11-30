@@ -53,7 +53,6 @@ function PainelDaEscala({ profissionalId, escala, aoFechar }: { profissionalId: 
     return () => window.removeEventListener("keydown", aoTeclar);
   }, [aoFechar]);
 
-  const mudar = (dia: number, lista: Intervalo[]) => setDias({ ...dias, [dia]: lista });
   const copiarSegunda = () => setDias({ ...dias, ...Object.fromEntries([2, 3, 4, 5].map((d) => [d, structuredClone(dias[1] ?? [])])) });
 
   async function salvar() {
@@ -88,58 +87,7 @@ function PainelDaEscala({ profissionalId, escala, aoFechar }: { profissionalId: 
               Limpar
             </button>
           </div>
-          {ORDEM_DOS_DIAS.map((d) => {
-            const lista = dias[d] ?? [];
-            const problema = problemaNoDia(lista);
-            return (
-              <fieldset key={d} className="flex flex-col gap-1.5" aria-label={NOMES_DOS_DIAS[d]}>
-                <legend className="mb-1 flex w-full items-center justify-between">
-                  <span className="font-medium">{NOMES_DOS_DIAS[d]}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const ultimo = lista.at(-1);
-                      mudar(d, [...lista, ultimo ? { inicio: Math.min(ultimo.fim + 60, 23 * 60), fim: Math.min(ultimo.fim + 5 * 60, 24 * 60 - 1) } : { inicio: 8 * 60, fim: 12 * 60 }]);
-                    }}
-                    className="text-xs text-accent hover:underline"
-                  >
-                    + intervalo
-                  </button>
-                </legend>
-                {lista.length === 0 && <p className="text-xs text-muted">Não trabalha</p>}
-                {lista.map((i, k) => (
-                  <div key={k} className="flex items-center gap-2">
-                    <input
-                      type="time"
-                      step={900}
-                      value={formatarHora(i.inicio)}
-                      onChange={(e) => e.target.value && mudar(d, lista.map((x, j) => (j === k ? { ...x, inicio: minutos(e.target.value) } : x)))}
-                      aria-label={`${NOMES_DOS_DIAS[d]}: início do intervalo ${k + 1}`}
-                      className={entrada}
-                    />
-                    <span className="text-muted">até</span>
-                    <input
-                      type="time"
-                      step={900}
-                      value={formatarHora(i.fim)}
-                      onChange={(e) => e.target.value && mudar(d, lista.map((x, j) => (j === k ? { ...x, fim: minutos(e.target.value) } : x)))}
-                      aria-label={`${NOMES_DOS_DIAS[d]}: fim do intervalo ${k + 1}`}
-                      className={entrada}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => mudar(d, lista.filter((_, j) => j !== k))}
-                      aria-label={`Remover intervalo ${k + 1} de ${NOMES_DOS_DIAS[d]}`}
-                      className="rounded-full px-2 py-1 text-muted hover:bg-background hover:text-danger"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-                {problema && <p className="text-xs text-danger">{problema}</p>}
-              </fieldset>
-            );
-          })}
+          <EditorDeDias dias={dias} aoMudar={setDias} />
           {vazia && <p className="rounded-xl bg-black/[0.03] px-3 py-2 text-xs text-muted">Sem nenhum intervalo, vale o expediente padrão (seg–sex, 08–12 e 13–18).</p>}
         </div>
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3">
@@ -161,6 +109,67 @@ function PainelDaEscala({ profissionalId, escala, aoFechar }: { profissionalId: 
           </button>
         </div>
       </aside>
+    </>
+  );
+}
+
+/** Intervalos de trabalho por dia da semana (edição). */
+export function EditorDeDias({ dias, aoMudar }: { dias: Escala; aoMudar: (e: Escala) => void }) {
+  const mudar = (dia: number, lista: Intervalo[]) => aoMudar({ ...dias, [dia]: lista });
+  return (
+    <>
+      {ORDEM_DOS_DIAS.map((d) => {
+        const lista = dias[d] ?? [];
+        const problema = problemaNoDia(lista);
+        return (
+          <fieldset key={d} className="flex flex-col gap-1.5" aria-label={NOMES_DOS_DIAS[d]}>
+            <legend className="mb-1 flex w-full items-center justify-between">
+              <span className="font-medium">{NOMES_DOS_DIAS[d]}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const ultimo = lista.at(-1);
+                  mudar(d, [...lista, ultimo ? { inicio: Math.min(ultimo.fim + 60, 23 * 60), fim: Math.min(ultimo.fim + 5 * 60, 24 * 60 - 1) } : { inicio: 8 * 60, fim: 12 * 60 }]);
+                }}
+                className="text-xs text-accent hover:underline"
+              >
+                + intervalo
+              </button>
+            </legend>
+            {lista.length === 0 && <p className="text-xs text-muted">Não trabalha</p>}
+            {lista.map((i, k) => (
+              <div key={k} className="flex items-center gap-2">
+                <input
+                  type="time"
+                  step={900}
+                  value={formatarHora(i.inicio)}
+                  onChange={(e) => e.target.value && mudar(d, lista.map((x, j) => (j === k ? { ...x, inicio: minutos(e.target.value) } : x)))}
+                  aria-label={`${NOMES_DOS_DIAS[d]}: início do intervalo ${k + 1}`}
+                  className={entrada}
+                />
+                <span className="text-muted">até</span>
+                <input
+                  type="time"
+                  step={900}
+                  value={formatarHora(i.fim)}
+                  onChange={(e) => e.target.value && mudar(d, lista.map((x, j) => (j === k ? { ...x, fim: minutos(e.target.value) } : x)))}
+                  aria-label={`${NOMES_DOS_DIAS[d]}: fim do intervalo ${k + 1}`}
+                  className={entrada}
+                />
+                <button
+                  type="button"
+                  onClick={() => mudar(d, lista.filter((_, j) => j !== k))}
+                  aria-label={`Remover intervalo ${k + 1} de ${NOMES_DOS_DIAS[d]}`}
+                  className="rounded-full px-2 py-1 text-muted hover:bg-background hover:text-danger"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            {problema && <p className="text-xs text-danger">{problema}</p>}
+          </fieldset>
+        );
+      })}
     </>
   );
 }

@@ -36,6 +36,21 @@ export async function ehAdm(): Promise<boolean> {
   return !!u && u.ativo && u.perfil === "adm";
 }
 
+/**
+ * Sem valores: profissional e recepção. Leem pelas views sem valor e alteram a agenda
+ * pelas funções que tiram o valor do plano no banco. Só o ADM vê valores.
+ */
+export async function semValores(): Promise<boolean> {
+  const u = await usuarioAtual();
+  return u?.perfil !== "adm";
+}
+
+/** Gestão da clínica: ADM e recepção (perfil limitado). Tudo do ADM, menos o financeiro. */
+export async function ehGestao(): Promise<boolean> {
+  const u = await usuarioAtual();
+  return !!u && u.ativo && (u.perfil === "adm" || u.perfil === "limitado");
+}
+
 /** Conteúdo clínico (anamneses e registros): profissionais e ADMs; a recepção não. */
 export async function podeVerClinico(): Promise<boolean> {
   const u = await usuarioAtual();

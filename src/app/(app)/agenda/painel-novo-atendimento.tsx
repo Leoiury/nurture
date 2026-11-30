@@ -27,6 +27,7 @@ import {
   buscarHorariosLivres,
   criarPaciente,
   diasEspeciaisNoPeriodo,
+  escalasTemporariasNoPeriodo,
   opcoesDoFormulario,
   verificarConflitos,
   type BuscaDeHorarios,
@@ -93,6 +94,10 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   // Na criação: outros dias, cada um com o seu horário (com repetição, cada dia vira uma série).
   const [outrosDias, setOutrosDias] = useState<{ data: string; hora: string }[]>([]);
   const [duracao, setDuracao] = useState(edicao?.duracaoMin ?? 45);
+  const [outraDuracao, setOutraDuracao] = useState(false);
+  // O que falta para marcar: só aparece depois de tentar salvar.
+  const [tentouSalvar, setTentouSalvar] = useState(false);
+  const mostrarOutraDuracao = outraDuracao || !DURACOES.includes(duracao);
   const [planoId, setPlanoId] = useState<string | null>(edicao?.planoId ?? null);
   const [tipoId, setTipoId] = useState<string | null>(edicao?.tipoId ?? inicial?.tipoId ?? null);
   const [valor, setValor] = useState(edicao?.valor != null ? String(edicao.valor).replace(".", ",") : "");
@@ -261,6 +266,26 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
     };
   }, [todasCandidatas]);
 
+  // Profissional com a escala alterada no período (férias, outro horário): aviso, sem bloquear.
+  const [temporarias, setTemporarias] = useState<Awaited<ReturnType<typeof escalasTemporariasNoPeriodo>>>([]);
+  useEffect(() => {
+    if (!todasCandidatas.length || !profissionais.length) return;
+    let ativo = true;
+    const t = setTimeout(() => {
+      escalasTemporariasNoPeriodo(profissionais, todasCandidatas[0], todasCandidatas.at(-1)!)
+        .then((r) => {
+          if (ativo) setTemporarias(r);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      ativo = false;
+      clearTimeout(t);
+    };
+  }, [todasCandidatas, profissionais]);
+  const temporariasNasDatas =
+    todasCandidatas.length && profissionais.length ? temporarias.filter((t) => profissionais.includes(t.profissionalId) && todasCandidatas.some((d) => t.inicio <= d && d <= t.fim)) : [];
+
   // Conflitos: consulta o banco um instante depois da última mudança nos campos.
   useEffect(() => {
     if (!hora || !data) return;
@@ -337,12 +362,14 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   const planoMudou = !!pacienteId && !!planoId && planoId !== planoInicial;
   const podeTornarPadrao = planoMudou && planoId !== planoDoPaciente;
   // O perfil profissional não mexe nos valores: dos ajustes, só o plano padrão.
+  // Sem valores: profissional e recepção. Sem plano (e só os conflitos do paciente): só o profissional.
   const semValores = !!opcoes?.semValores;
-  const perguntarPlano = planoMudou && !semValores;
+  const ehDoProfissional = !!opcoes?.profissional;
+  const perguntarPlano = planoMudou && !ehDoProfissional;
   const valorAtual = lerValor(valor);
   const perguntarValor = !semValores && !!edicao && !Number.isNaN(valorAtual) && valorAtual !== edicao.valor;
   // Paciente com atendimento no horário: o profissional confirma antes de marcar.
-  const conflitosDoPaciente = semValores ? conflitos.filter((c) => c.tipo === "paciente") : [];
+  const conflitosDoPaciente = ehDoProfissional ? conflitos.filter((c) => c.tipo === "paciente") : [];
   const tipoAtual = opcoes?.tipos.find((t) => t.id === tipoId) ?? null;
   const segmento = tipoAtual ? (AREAS.find((a) => a.valor === tipoAtual.area)?.rotulo ?? tipoAtual.nome) : "sem tipo";
 
@@ -465,6 +492,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!podeSalvar) return setTentouSalvar(true);
               void salvar();
             }}
           >
@@ -494,7 +522,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                           </span>
                         </label>
                       )}
-                      {!semValores && <label className="flex cursor-pointer items-start gap-2">
+                      {!ehDoProfissional && <label className="flex cursor-pointer items-start gap-2">
                         <input type="checkbox" checked={planoNosFuturos} onChange={(e) => setPlanoNosFuturos(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
                         <span>
                           Passar os atendimentos futuros de {pacienteAtual?.nome} para esse plano
@@ -528,7 +556,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </section>
               ) : (
                 <>
-              {!edicao && <ListaDeRequisitos itens={requisitos} />}
+              {!edicao && tentouSalvar && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} />}
 
               {/* Paciente */}
               <Campo rotulo="Paciente" id="campo-paciente">
@@ -574,7 +602,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 {cadastrandoPaciente && (
                   <CadastroRapido
                     nomeInicial={paciente ? "" : busca}
-                    planos={semValores ? [] : opcoes.planos}
+                    planos={ehDoProfissional ? [] : opcoes.planos}
                     aoCancelar={() => setCadastrandoPaciente(false)}
                     aoCriar={(novo) => {
                       setOpcoes({ ...opcoes, pacientes: [...opcoes.pacientes, novo].sort((a, b) => a.nome.localeCompare(b.nome)) });
@@ -607,7 +635,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     );
                   })}
                 </div>
-                {!realizar && !(edicao && semValores) && <select id="campo-profissional" value="" onChange={(e) => adicionarProfissional(e.target.value)} className={entrada}>
+                {!realizar && !(edicao && ehDoProfissional) && <select id="campo-profissional" value="" onChange={(e) => adicionarProfissional(e.target.value)} className={entrada}>
                   <option value="">{edicao ? "Trocar de profissional" : profissionais.length ? "+ Adicionar outro profissional" : "Escolher profissional…"}</option>
                   {opcoes.profissionais
                     .filter((p) => !profissionais.includes(p.id))
@@ -712,14 +740,23 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setDuracao(d)}
-                      aria-pressed={duracao === d}
-                      className={`rounded-full px-3 py-1.5 text-sm ${duracao === d ? "bg-accent text-white" : "bg-black/[0.04] hover:bg-black/[0.07]"}`}
+                      onClick={() => {
+                        setDuracao(d);
+                        setOutraDuracao(false);
+                      }}
+                      aria-pressed={!mostrarOutraDuracao && duracao === d}
+                      className={`rounded-full px-3 py-1.5 text-sm ${!mostrarOutraDuracao && duracao === d ? "bg-accent text-white" : "bg-black/[0.04] hover:bg-black/[0.07]"}`}
                     >
                       {d}
                     </button>
                   ))}
-                  <input
+                  {/* Outra duração: o campo só aparece quando escolhida (ou quando o plano já traz outra). */}
+                  {!mostrarOutraDuracao && (
+                    <button type="button" onClick={() => setOutraDuracao(true)} className="rounded-full bg-black/[0.04] px-3 py-1.5 text-sm hover:bg-black/[0.07]">
+                      Outra
+                    </button>
+                  )}
+                  {mostrarOutraDuracao && <input
                     id="campo-duracao"
                     type="number"
                     min={5}
@@ -729,13 +766,14 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     onChange={(e) => setDuracao(Number(e.target.value))}
                     className={`${entradaBase} w-24`}
                     aria-label="Duração em minutos"
-                  />
+                    autoFocus={outraDuracao}
+                  />}
                 </div>
               </Campo>
 
               {/* Plano, tipo e valor */}
               <div className="grid grid-cols-2 gap-3">
-                {!semValores && <Campo rotulo="Plano" id="campo-plano">
+                {!ehDoProfissional && <Campo rotulo="Plano" id="campo-plano">
                   <select id="campo-plano" value={planoId ?? ""} onChange={(e) => escolherPlano(e.target.value || null)} className={entrada}>
                     <option value="">—</option>
                     {opcoes.planos
@@ -935,6 +973,18 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </p>
               )}
 
+              {temporariasNasDatas.length > 0 && opcoes && (
+                <p role="note" aria-label="Escala alterada" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                  {temporariasNasDatas
+                    .map(
+                      (t) =>
+                        `${nomeAbreviado(opcoes.profissionais.find((p) => p.id === t.profissionalId)?.nome ?? "")}: ${t.motivo} (${dataCurta(t.inicio)} a ${dataCurta(t.fim)}${t.semHorario ? ", não atende" : ", escala alterada"})`,
+                    )
+                    .join(" · ")}
+                  {" — dá para marcar mesmo assim."}
+                </p>
+              )}
+
               {conflitos.length > 0 && (
                 <section className="flex flex-col gap-1 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200" aria-live="polite">
                   <p className="font-medium">Atenção: {conflitos.length === 1 ? "há 1 conflito" : `há ${conflitos.length} conflitos`} (dá para salvar mesmo assim)</p>
@@ -959,7 +1009,19 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
               <button type="button" onClick={confirmando ? () => setConfirmando(false) : aoFechar} className={botaoSecundario}>
                 {confirmando ? "Voltar" : "Cancelar"}
               </button>
-              <button type="submit" disabled={!podeSalvar} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={salvando}
+                // Falta algo: fica apagado, mas clicável (o clique mostra o que falta).
+                data-incompleto={podeSalvar ? undefined : ""}
+                onClick={(e) => {
+                  // Antes da validação do navegador: mostra a lista do que falta.
+                  if (podeSalvar) return;
+                  e.preventDefault();
+                  setTentouSalvar(true);
+                }}
+                className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50 data-[incompleto]:opacity-50"
+              >
                 {salvando
                   ? "Salvando…"
                   : confirmando

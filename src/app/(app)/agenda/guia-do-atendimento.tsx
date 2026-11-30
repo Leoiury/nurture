@@ -44,6 +44,9 @@ export function GuiaDoAtendimento({ atendimentoId, status, versao, aoAlterar }: 
     aoAlterar(aviso);
   }
 
+  // Plano que não exige guia e paciente sem guia: a seção nem aparece.
+  if (!guia.exigeGuia && !guia.controle && !gerando) return null;
+
   const situacao = situacaoDaGuia(guia.atual, guia.exigeGuia, status);
   const atual = guia.atual;
   const { sugestao } = guia;

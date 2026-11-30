@@ -12,11 +12,12 @@ const ITENS = [
 ];
 
 const ITENS_PROFISSIONAL = [
-  { href: "/agenda", rotulo: "Calendário" },
+  { href: "/agenda", rotulo: "Agenda" },
   { href: "/pacientes", rotulo: "Pacientes" },
   // Guias perto do fim e devolutivas dos pacientes dele.
   { href: "/notificacoes", rotulo: "Notificações" },
-  { href: "/conta", rotulo: "Configurações" },
+  // Anamnese, tópicos do atendimento e cores: ficam na conta dele.
+  { href: "/conta", rotulo: "Minha conta" },
 ];
 
 // Financeiro: só a direção.

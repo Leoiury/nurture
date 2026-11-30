@@ -8,7 +8,7 @@
 import { revalidatePath } from "next/cache";
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { instanteNoFuso } from "@/lib/agenda/tempo";
-import { ehProfissional } from "@/lib/auth/usuario";
+import { ehProfissional, semValores } from "@/lib/auth/usuario";
 import { createClient } from "@/lib/supabase/server";
 
 type Resultado = { ok: true } | { ok: false; erro: string };
@@ -32,7 +32,7 @@ export type ControleDeGuia = {
 
 /** Os controles de guia do paciente, com o uso de cada profissional. */
 export async function guiasDoPaciente(pacienteId: string): Promise<ControleDeGuia[]> {
-  const [supabase, profissional] = await Promise.all([createClient(), ehProfissional()]);
+  const [supabase, semValor] = await Promise.all([createClient(), semValores()]);
   const { data: controles, error } = await supabase
     .from("controles_de_guia")
     .select("id, plano_id, marco_zero, profissionais:controles_de_guia_profissionais(profissional:profissionais(id, nome)), guias(id, numero, quantidade, ordem)")
@@ -50,7 +50,7 @@ export async function guiasDoPaciente(pacienteId: string): Promise<ControleDeGui
         controles.map((c) => c.id),
       )
       .limit(10000),
-    supabase.from((profissional ? "planos_equipe" : "planos") as "planos").select("id, nome"),
+    supabase.from((semValor ? "planos_equipe" : "planos") as "planos").select("id, nome"),
   ]);
   if (usos.error || planos.error) throw new Error("Não foi possível carregar as guias.");
 
@@ -137,7 +137,7 @@ export async function opcoesDaGuia() {
   const supabase = await createClient();
   const [profissionais, planos] = await Promise.all([
     supabase.from("profissionais").select("id, nome").eq("ativo", true).order("nome"),
-    supabase.from("planos").select("id, nome, ativo, exige_guia").order("nome"),
+    supabase.from("planos_equipe" as "planos").select("id, nome, ativo, exige_guia").order("nome"),
   ]);
   if (profissionais.error || planos.error) throw new Error("Não foi possível carregar as opções.");
   return { profissionais: profissionais.data, planos: planos.data };

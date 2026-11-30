@@ -116,6 +116,14 @@ select distinct on (paciente_id, profissional_id) paciente_id, profissional_id, 
  where reativado_em is null and decisao is distinct from 'recusar'
  order by paciente_id, profissional_id, pedido_em desc;
 
+-- Pedidos ainda sem decisão: viram aviso de ocultação para a recepção e o ADM, que decidem
+-- se inativam o paciente para todos (senão o pedido se perderia com a aba Solicitações).
+insert into notificacoes (tipo, criado_em, autor, autor_nome, paciente_id, profissional_id, motivo)
+select 'ocultacao', i.pedido_em, u.id, i.pedido_por_nome, i.paciente_id, i.profissional_id, i.motivo
+  from inativacoes_pedidas i
+  left join usuarios u on u.id = i.pedido_por
+ where i.decisao is null and i.reativado_em is null;
+
 drop function pedir_inativacao(uuid, text);
 drop function decidir_inativacao(uuid, text);
 drop function reativar_paciente_para_mim(uuid);

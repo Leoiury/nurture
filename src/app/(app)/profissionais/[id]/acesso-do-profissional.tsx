@@ -11,6 +11,8 @@ import { DESCRICAO_PERFIL, ROTULO_PERFIL } from "../../configuracoes/usuarios/li
 type Perfil = keyof typeof ROTULO_PERFIL;
 
 type Props = {
+  /** Quem vê é ADM: só ele gera link de administrador (e mexe no login de um). */
+  podeAdm: boolean;
   profissional: { id: string; nome: string; celular: string | null; email: string | null; ativo: boolean };
   login: { identificacao: string; perfil: Perfil } | null;
   link: { id: string; tipo: TipoDeLink; expiraEm: string } | null;
@@ -20,7 +22,7 @@ const data = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", d
 const OQUE_FAZ: Record<TipoDeLink, string> = { login: "criar o login", senha: "redefinir a senha" };
 const claro = "rounded-full bg-black/[0.04] px-3 py-1.5 font-medium hover:bg-black/[0.07] disabled:opacity-50";
 
-export function AcessoDoProfissional({ profissional: p, login, link }: Props) {
+export function AcessoDoProfissional({ profissional: p, login, link, podeAdm }: Props) {
   const [escolhendo, setEscolhendo] = useState(false);
   const [perfil, setPerfil] = useState<Perfil>("profissional");
   const [gerado, setGerado] = useState<{ link: string; mensagem: string; trocou: boolean } | null>(null);
@@ -106,7 +108,7 @@ export function AcessoDoProfissional({ profissional: p, login, link }: Props) {
         >
           <fieldset className="flex flex-col gap-1.5">
             <legend className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">Tipo de login</legend>
-            {(["profissional", "limitado", "adm"] as Perfil[]).map((t) => (
+            {(podeAdm ? (["profissional", "limitado", "adm"] as Perfil[]) : (["profissional", "limitado"] as Perfil[])).map((t) => (
               <label key={t} className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 hover:bg-background">
                 <input type="radio" name="tipo-de-login" checked={perfil === t} onChange={() => setPerfil(t)} className="mt-0.5 accent-[var(--accent)]" />
                 <span>

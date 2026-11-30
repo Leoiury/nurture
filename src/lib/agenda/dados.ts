@@ -1,8 +1,8 @@
 import "server-only";
-import { ehProfissional } from "@/lib/auth/usuario";
+import { semValores as semValoresParaMim } from "@/lib/auth/usuario";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
-import { escalaDasJornadas, escalaDoDia, type Escala, type Intervalo } from "./escala";
+import { escalaDasJornadas, escalaNaData, type EscalasDoProfissional, type Intervalo } from "./escala";
 import { diasEspeciais, type DiaEspecial } from "./feriados";
 import { situacaoDaGuia, type SituacaoDaGuia } from "./guias";
 import { ANTECEDENCIA_DIAS, aniversarios, comemoracoes, type Aniversario, type Comemoracao } from "./lembretes";
@@ -90,7 +90,7 @@ export async function carregarDiasEspeciais(primeiroDia: string, ultimoDia: stri
 const SELECAO_DA_AGENDA =
   "id, id_legado, paciente_id, tipo_id, inicio, fim, status, valor, recorrencia_id, profissionais:atendimento_profissionais(profissional:profissionais(id, nome)), paciente:pacientes(nome, nivel_cadastral), plano:planos(nome, cor, exige_guia), tipo:tipos_atendimento(nome, area, cor)";
 
-// A mesma seleção sem valores, para o perfil profissional.
+// A mesma seleção sem valores, para o profissional e a recepção.
 const SELECAO_DA_AGENDA_SEM_VALOR =
   "id, id_legado, paciente_id, tipo_id, inicio, fim, status, recorrencia_id, profissionais:atendimento_profissionais(profissional:profissionais(id, nome)), paciente:pacientes(nome, nivel_cadastral), plano:planos_equipe(nome, cor, exige_guia), tipo:tipos_atendimento(nome, area, cor)" as typeof SELECAO_DA_AGENDA;
 
@@ -160,7 +160,7 @@ async function comGuias(linhas: LinhaDaAgenda[]): Promise<AtendimentoAgenda[]> {
 /** Profissionais ativos, atendimentos e dias especiais entre as datas (inclusive). */
 export async function carregarAgenda(primeiroDia: string, ultimoDia: string) {
   const supabase = await createClient();
-  const semValores = await ehProfissional();
+  const semValores = await semValoresParaMim();
 
   const [profissionais, atendimentos, especiais] = await Promise.all([
     comNovaTentativa(() => supabase.from("profissionais").select("id, nome, especialidade").eq("ativo", true).order("nome")),
@@ -193,23 +193,48 @@ export async function carregarAgenda(primeiroDia: string, ultimoDia: string) {
 export async function carregarAtendimentosCitados(ids: string[]): Promise<AtendimentoAgenda[]> {
   if (ids.length === 0) return [];
   const supabase = await createClient();
-  const citados = await supabase.from("atendimentos").select("recorrencia_id").in("id", ids);
+  const semValor = await semValoresParaMim();
+  const citados = await supabase.from(semValor ? ATENDIMENTOS_SEM_VALOR : "atendimentos").select("recorrencia_id").in("id", ids);
   if (citados.error) throw citados.error;
   const series = [...new Set(citados.data.map((c) => c.recorrencia_id).filter((r): r is string => !!r))];
   const filtro = series.length ? `id.in.(${ids.join(",")}),recorrencia_id.in.(${series.join(",")})` : `id.in.(${ids.join(",")})`;
-  const { data, error } = await supabase.from("atendimentos").select(SELECAO_DA_AGENDA).is("excluido_em", null).or(filtro);
+  const { data, error } = await supabase
+    .from(semValor ? ATENDIMENTOS_SEM_VALOR : "atendimentos")
+    .select(semValor ? SELECAO_DA_AGENDA_SEM_VALOR : SELECAO_DA_AGENDA)
+    .is("excluido_em", null)
+    .or(filtro);
   if (error) throw error;
   return comGuias(data);
 }
 
-/** Escala de cada profissional (null: sem escala cadastrada, vale o expediente padrão). */
-export async function carregarEscalas(profissionalIds: string[]): Promise<Map<string, Escala | null>> {
-  const escalas = new Map<string, Escala | null>(profissionalIds.map((id) => [id, null]));
+/**
+ * Escala de cada profissional: a semanal (null: sem escala cadastrada, vale o expediente
+ * padrão) e as alterações temporárias (férias, outro horário num período).
+ */
+export async function carregarEscalas(profissionalIds: string[]): Promise<Map<string, EscalasDoProfissional>> {
+  const escalas = new Map<string, EscalasDoProfissional>(profissionalIds.map((id) => [id, { semanal: null, temporarias: [] }]));
   if (profissionalIds.length === 0) return escalas;
   const supabase = await createClient();
-  const { data, error } = await supabase.from("jornadas").select("profissional_id, dia_semana, hora_inicio, hora_fim").in("profissional_id", profissionalIds);
-  if (error) throw error;
-  for (const id of profissionalIds) escalas.set(id, escalaDasJornadas(data.filter((j) => j.profissional_id === id)));
+  const [jornadas, temporarias] = await Promise.all([
+    supabase.from("jornadas").select("profissional_id, dia_semana, hora_inicio, hora_fim").in("profissional_id", profissionalIds),
+    supabase.from("escalas_temporarias").select("id, profissional_id, data_inicio, data_fim, motivo, intervalos").in("profissional_id", profissionalIds).order("data_inicio"),
+  ]);
+  if (jornadas.error) throw jornadas.error;
+  if (temporarias.error) throw temporarias.error;
+  for (const id of profissionalIds) {
+    escalas.set(id, {
+      semanal: escalaDasJornadas(jornadas.data.filter((j) => j.profissional_id === id)),
+      temporarias: temporarias.data
+        .filter((t) => t.profissional_id === id)
+        .map((t) => ({
+          id: t.id,
+          inicio: t.data_inicio,
+          fim: t.data_fim,
+          motivo: t.motivo,
+          escala: escalaDasJornadas(t.intervalos as { dia_semana: number; hora_inicio: string; hora_fim: string }[]) ?? {},
+        })),
+    });
+  }
   return escalas;
 }
 
@@ -252,7 +277,7 @@ export async function carregarMapaDeOcupacao(profissionalIds: string[], primeiro
       id,
       mapearPeriodo(
         dias,
-        (d) => escalaDoDia(escalas.get(id) ?? null, d, especiais[d]),
+        (d) => escalaNaData(escalas.get(id), d, especiais[d]),
         (d) => porProfissionalEDia.get(`${id}|${d}`) ?? [],
       ),
     ]),

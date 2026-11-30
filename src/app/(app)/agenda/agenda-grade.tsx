@@ -13,6 +13,7 @@ import { FILTROS_VAZIOS, ajustarAoFiltro, aplicarFiltros, quantosFiltros, type F
 import { ajustarMinuto, moverNaColuna, primeiroMinuto } from "@/lib/agenda/cursor";
 import { conflitosDoPaciente, type OutroDoPaciente } from "@/lib/agenda/pessoal";
 import { lerIdNovo, quando as quandoFormatado, type Operacao } from "@/lib/agenda/planejamento";
+import { createClient as criarClienteDoNavegador } from "@/lib/supabase/client";
 import { ProvedorDeAcoes } from "./acoes-da-agenda";
 import { mover } from "./actions";
 import { criarAtendimentos, desfazerColagem, duplicarAtendimento } from "./actions-novo-atendimento";
@@ -20,6 +21,7 @@ import { ProvedorDeArraste, type AlvoDoArraste } from "./arraste";
 import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco } from "./comum";
 import type { NovoNoHorario } from "./coluna-clicavel";
 import { ProvedorDoCursor, type Cursor } from "./cursor-da-grade";
+import { ProvedorDeTemporarias, type TemporariasDaGrade } from "./escala-temporaria-na-grade";
 import { FiltrosAvancados, type OpcoesDosFiltros } from "./filtros-avancados";
 import { MenuLateral } from "./menu-lateral";
 import { PainelAtendimento } from "./painel-atendimento";
@@ -70,9 +72,13 @@ type Props = {
   coresDoStatus?: Record<Status, string>;
   /** Agenda completa: cores por status do usuário, para alternar com as dos planos no menu. */
   coresParaAlternar?: Record<Status, string>;
+  /** Profissional e recepção: os atendimentos vêm sem valor (sem o filtro "sem valor"). */
+  semValores?: boolean;
+  /** Alterações temporárias da escala (férias, outro horário), por coluna "dia|profissional". */
+  temporarias?: TemporariasDaGrade;
 };
 
-export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar }: Props) {
+export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar, temporarias = {}, semValores = false }: Props) {
   // Colunas e filtros escolhidos continuam ao trocar de semana, dia ou visão (ver EscolhasDaSessao).
   const [guardadas] = useState(() => lerEscolhasDaSessao(dono));
   const [escolhaDeColunas, setEscolhaDeColunas] = useState<Record<string, boolean>>(guardadas?.colunas ?? {});
@@ -312,6 +318,16 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   const visaoEfetiva: Visao = visao !== "lado" && visao !== "pessoal" ? visao : modo === "dia" ? "empilhada" : "lado";
   const ladoALado = visaoEfetiva === "lado";
   const sufixoUrl = sufixoDaVisao(visao, plano.ativo, pacienteFiltrado?.id);
+  // No celular, a semana não cabe: ao abrir a agenda sem período escolhido, vai para o dia
+  // (hoje, se estiver na semana). Escolher uma semana nas abas continua abrindo a semana.
+  useEffect(() => {
+    if (modo !== "semana" || !window.matchMedia("(max-width: 639px)").matches) return;
+    if (new URLSearchParams(window.location.search).has("semana")) return;
+    router.replace(`/agenda?dia=${dias.includes(hoje) ? hoje : dias[0]}${sufixoUrl}`, { scroll: false });
+    // Só na abertura: a grade é recriada a cada período (key na página).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Ao abrir a semana atual, rola até o dia de hoje (nas visões empilhadas).
   useEffect(() => {
     if (ladoALado || modo !== "semana") return;
@@ -320,6 +336,32 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
     // Só na abertura: a grade é recriada a cada semana (key na página).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Tempo real: alguém mudou a agenda (aqui ou em outra tela) → recarrega os dados, sem
+  // perder filtros nem colunas. Espera fechar painéis e formulários e terminar um arraste.
+  const [mudouFora, setMudouFora] = useState(false);
+  const [conectado, setConectado] = useState(false);
+  useEffect(() => {
+    const supabase = criarClienteDoNavegador();
+    const canal = supabase
+      .channel(`agenda-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "agenda_mudancas" }, () => setMudouFora(true))
+      .subscribe((status) => setConectado(status === "SUBSCRIBED"));
+    return () => {
+      void supabase.removeChannel(canal);
+    };
+  }, []);
+  const ocupado = !!(selecionado || criando || editando || realizando || confirmacao);
+  useEffect(() => {
+    if (!mudouFora || ocupado) return;
+    const t = setInterval(() => {
+      if (document.body.classList.contains("cursor-grabbing")) return;
+      clearInterval(t);
+      setMudouFora(false);
+      router.refresh();
+    }, 1000);
+    return () => clearInterval(t);
+  }, [mudouFora, ocupado, router]);
 
   // Teclado: horário selecionado (setas), N marca, Enter abre, Ctrl+C copia, Ctrl+V cola.
   const [cursor, setCursor] = useState<Cursor | null>(null);
@@ -446,6 +488,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   const grade = (
     <ProvedorDeArraste aoSoltar={soltar} aoDica={(texto) => setAviso({ texto })} outros={pessoal?.outros}>
     <ProvedorDoCursor value={contextoDoCursor}>
+    <ProvedorDeTemporarias value={temporarias}>
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {plano.ativo && planejamento && <FaixaDoPlanejamento planejamento={plano} urlSair={planejamento.urlSair} aoAviso={(texto) => setAviso({ texto })} />}
 
@@ -610,7 +653,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
             ajustarAgenda={ajustarAgenda}
             aoAjustarAgenda={setAjustarAgenda}
             opcoes={opcoesDosFiltros}
-            semValores={!!pessoal}
+            semValores={!!pessoal || semValores}
           />
         }
         opcoesDeVisao={
@@ -667,7 +710,8 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
       {criando && (
         <PainelNovoAtendimento
           key={typeof criando === "object" ? `${criando.data}${criando.hora}${criando.profissionalId}` : "novo"}
-          inicial={typeof criando === "object" ? criando : undefined}
+          // No próprio calendário, o "+" já traz quem atende (o ADM que também atende).
+          inicial={typeof criando === "object" ? criando : pessoal && meuProfissional ? { profissionalId: meuProfissional } : undefined}
           aoFechar={() => setCriando(false)}
         />
       )}
@@ -700,6 +744,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         </>
       )}
 
+      {conectado && <span data-tempo-real hidden />}
       {aviso && (
         <div
           role="status"
@@ -714,6 +759,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         </div>
       )}
     </div>
+    </ProvedorDeTemporarias>
     </ProvedorDoCursor>
     </ProvedorDeArraste>
   );

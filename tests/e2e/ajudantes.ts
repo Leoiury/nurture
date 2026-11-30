@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Dia da semana atual (0 = segunda … 4 = sexta) no fuso da clínica, como AAAA-MM-DD. */
 export function diaDaSemanaAtual(indice: number): string {
@@ -118,4 +118,12 @@ export async function tocar(page: Page, x: number, y: number, segurarMs: number,
     },
     { x, y, segurarMs, moverPara, seletor },
   );
+}
+
+/** Liga ou desliga um interruptor do menu (checkbox oculto, sr-only): clica no próprio
+ *  elemento, porque em telas baixas ele fica fora da área visível do menu. */
+export async function alternar(interruptor: Locator, ligado: boolean) {
+  await interruptor.evaluate((el: HTMLInputElement, valor) => el.checked !== valor && el.click(), ligado);
+  if (ligado) await expect(interruptor).toBeChecked();
+  else await expect(interruptor).not.toBeChecked();
 }

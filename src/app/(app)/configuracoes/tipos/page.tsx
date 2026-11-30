@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { createClient } from "@/lib/supabase/server";
 import { ListaDeTipos, type TipoDaLista } from "./lista-de-tipos";
 
@@ -9,20 +10,24 @@ export default async function TiposPage() {
   const [tipos, profissionais] = await Promise.all([
     supabase
       .from("tipos_atendimento")
-      .select("id, nome, ativo, area, cobrar, atendimentos(count), vinculos:tipos_atendimento_profissionais(profissional_id)")
+      .select("id, nome, ativo, area, cobrar, vinculos:tipos_atendimento_profissionais(profissional_id)")
       .order("ativo", { ascending: false })
       .order("nome"),
     supabase.from("profissionais").select("id, nome, especialidade").eq("ativo", true).order("nome"),
   ]);
   if (tipos.error || profissionais.error) throw new Error("Não foi possível carregar os tipos.");
+  // Uso de cada tipo pela view sem valores: a recepção não lê a tabela com valores.
+  const usos = await Promise.all(
+    tipos.data.map((t) => supabase.from(ATENDIMENTOS_SEM_VALOR).select("id", { count: "exact", head: true }).eq("tipo_id", t.id)),
+  );
 
-  const lista: TipoDaLista[] = tipos.data.map((t) => ({
+  const lista: TipoDaLista[] = tipos.data.map((t, i) => ({
     id: t.id,
     nome: t.nome,
     ativo: t.ativo,
     area: t.area,
     cobrar: t.cobrar,
-    atendimentos: t.atendimentos[0]?.count ?? 0,
+    atendimentos: usos[i].count ?? 0,
     profissionais: t.vinculos.map((v) => v.profissional_id),
   }));
 

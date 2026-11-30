@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { ehAdm } from "@/lib/auth/usuario";
+import { ehGestao } from "@/lib/auth/usuario";
 import { dataNoAno } from "@/lib/agenda/lembretes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,7 +17,7 @@ export type NovaData = { nome: string; descricao: string } & (
 type Linha = { nome: string; descricao: string | null; mes: number | null; dia: number | null; ordem: number | null; dia_semana: number | null; pascoa: number | null };
 
 export async function criarData(d: NovaData): Promise<Resultado> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores alteram as datas." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores alteram as datas." };
   const nome = d.nome.trim().replace(/\s+/g, " ");
   if (!nome) return { ok: false, erro: "Informe o nome." };
   const base = { nome, descricao: d.descricao.trim() || null, mes: null, dia: null, ordem: null, dia_semana: null, pascoa: null };
@@ -41,7 +41,7 @@ export async function criarData(d: NovaData): Promise<Resultado> {
 }
 
 export async function excluirData(id: string): Promise<Resultado> {
-  if (!(await ehAdm())) return { ok: false, erro: "Apenas administradores alteram as datas." };
+  if (!(await ehGestao())) return { ok: false, erro: "Apenas a recepção e os administradores alteram as datas." };
   const supabase = await createClient();
   const { error } = await supabase.from("datas_comemorativas").delete().eq("id", id);
   if (error) return { ok: false, erro: "Não foi possível excluir." };

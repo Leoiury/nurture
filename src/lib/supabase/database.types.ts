@@ -34,6 +34,21 @@ export type Database = {
   }
   public: {
     Tables: {
+      agenda_mudancas: {
+        Row: {
+          id: boolean
+          mudou_em: string
+        }
+        Insert: {
+          id?: boolean
+          mudou_em?: string
+        }
+        Update: {
+          id?: boolean
+          mudou_em?: string
+        }
+        Relationships: []
+      }
       anamnese_perguntas: {
         Row: {
           atualizado_em: string
@@ -1118,6 +1133,57 @@ export type Database = {
           valor?: number
         }
         Relationships: []
+      }
+      escalas_temporarias: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          data_fim: string
+          data_inicio: string
+          id: string
+          intervalos: Json
+          motivo: string
+          profissional_id: string
+        }
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          data_fim: string
+          data_inicio: string
+          id?: string
+          intervalos?: Json
+          motivo: string
+          profissional_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          data_fim?: string
+          data_inicio?: string
+          id?: string
+          intervalos?: Json
+          motivo?: string
+          profissional_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "escalas_temporarias_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "escalas_temporarias_profissional_id_fkey"
+            columns: ["profissional_id"]
+            isOneToOne: false
+            referencedRelation: "profissionais"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       feriados: {
         Row: {
@@ -2460,6 +2526,10 @@ export type Database = {
         Args: { p_intervalos: Json; p_profissional: string }
         Returns: number
       }
+      definir_exige_guia: {
+        Args: { p_exige: boolean; p_plano: string }
+        Returns: undefined
+      }
       definir_modelo_atendimento: {
         Args: { p_modelo: string }
         Returns: undefined
@@ -2512,6 +2582,7 @@ export type Database = {
         Returns: undefined
       }
       eh_adm: { Args: never; Returns: boolean }
+      eh_gestao: { Args: never; Returns: boolean }
       eh_profissional: { Args: never; Returns: boolean }
       excluir_arquivo: { Args: { p_id: string }; Returns: undefined }
       excluir_atendimentos: {
@@ -2534,6 +2605,13 @@ export type Database = {
       formatar_periodo: {
         Args: { fim: string; inicio: string }
         Returns: string
+      }
+      garantir_alteracao_na_agenda: {
+        Args: {
+          p_alcance: Database["public"]["Enums"]["alcance_serie"]
+          p_id: string
+        }
+        Returns: undefined
       }
       garantir_autor_da_anamnese: { Args: { p_id: string }; Returns: undefined }
       garantir_meus_atendimentos: {
@@ -2673,7 +2751,12 @@ export type Database = {
         Returns: number
       }
       profissional_mover_atendimento: {
-        Args: { p_id: string; p_inicio: string }
+        Args: {
+          p_de_profissional?: string
+          p_id: string
+          p_inicio: string
+          p_para_profissional?: string
+        }
         Returns: undefined
       }
       reajustar_plano: {
@@ -2712,6 +2795,17 @@ export type Database = {
       }
       saldo_do_atendimento: { Args: { p_id: string }; Returns: number }
       salvar_anamnese: { Args: { p_id: string }; Returns: number }
+      salvar_escala_temporaria: {
+        Args: {
+          p_fim: string
+          p_id?: string
+          p_inicio: string
+          p_intervalos: Json
+          p_motivo: string
+          p_profissional: string
+        }
+        Returns: string
+      }
       salvar_registro: {
         Args: { p_atendimento: string; p_finalizar?: boolean }
         Returns: number

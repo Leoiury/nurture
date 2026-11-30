@@ -23,4 +23,4 @@ export function useCursorDaGrade() {
   return useContext(ContextoDoCursor);
 }
 
-export const DICA_DO_CURSOR = "Horário selecionado: aperte N (ou segure Shift e clique) para marcar aqui, Ctrl+V cola um atendimento copiado e as setas mudam o horário.";
+export const DICA_DO_CURSOR = "Horário selecionado: aperte N (ou segure Shift e clique) para marcar aqui, Ctrl+V cola um atendimento copiado, Ctrl+Z desfaz e as setas mudam o horário.";

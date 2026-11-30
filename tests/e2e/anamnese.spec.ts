@@ -118,8 +118,8 @@ test("o modelo é de cada profissional", async () => {
 
 test("preenche, guarda sozinho, salva no histórico; as perguntas ficam como eram", async ({ browser }) => {
   const page = await entrar(browser, eu);
-  await page.goto("/pacientes");
-  await page.getByRole("link", { name: "Nova anamnese" }).click();
+  // Nova anamnese: pelo "+" da agenda ou pela página do paciente; aqui, direto.
+  await page.goto("/anamnese");
   await page.getByLabel("Paciente", { exact: true }).fill(NOME_PACIENTE);
   await page.getByRole("button", { name: NOME_PACIENTE }).click();
   await expect(page).toHaveURL(/\/anamnese\/[0-9a-f-]{36}/);
