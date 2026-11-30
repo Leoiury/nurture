@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { cardDoPaciente, criarAtendimento } from "./ajudantes";
+import { alternar, cardDoPaciente, criarAtendimento } from "./ajudantes";
 
 test("filtros avançados: paciente, esmaecer ou esconder e limpar", async ({ page }) => {
   const n = Date.now();
@@ -34,11 +34,11 @@ test("filtros avançados: paciente, esmaecer ou esconder e limpar", async ({ pag
 
   // Os filtros padrão também estão na aba, e "Limpar filtros" não mexe neles.
   const daniel = menu.getByRole("switch", { name: "Mostrar Daniel Rocha" });
-  await daniel.uncheck({ force: true });
+  await alternar(daniel, false);
   await expect(daniel).not.toBeChecked();
   await menu.getByRole("button", { name: "Limpar filtros" }).click();
   await expect(daniel).not.toBeChecked();
-  await daniel.check({ force: true });
+  await alternar(daniel, true);
   await menu.getByRole("button", { name: `Tirar ${ana} do filtro` }).waitFor({ state: "detached" });
   // De volta ao filtro por paciente, para conferir a barra.
   await menu.getByRole("button", { name: "Adicionar paciente ao filtro" }).click();
@@ -88,7 +88,7 @@ test("colunas escondidas e filtros continuam ao trocar de visão e de período",
 
   await abrirMenu();
   const daniel = menu.getByRole("switch", { name: "Mostrar Daniel Rocha" });
-  await daniel.uncheck({ force: true });
+  await alternar(daniel, false);
   await menu.getByRole("button", { name: /Filtros avançados/ }).click();
   await menu.getByRole("checkbox", { name: "Atendido" }).check();
 
@@ -105,7 +105,7 @@ test("colunas escondidas e filtros continuam ao trocar de visão e de período",
   await expect(menu.getByRole("checkbox", { name: "Atendido" })).toBeChecked();
 
   // Mostrar de novo também vale nas próximas semanas.
-  await menu.getByRole("switch", { name: "Mostrar Daniel Rocha" }).check({ force: true });
+  await alternar(menu.getByRole("switch", { name: "Mostrar Daniel Rocha" }), true);
   await menu.getByRole("button", { name: "Fechar" }).click();
   await page.getByRole("link", { name: "Mês anterior" }).click();
   await expect(page).toHaveURL(/semana=/);

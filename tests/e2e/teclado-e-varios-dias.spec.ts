@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
-import { cadastrarPacienteNovo, diaDaSemanaAtual, painelDetalhes, painelNovo } from "./ajudantes";
+import { alternar, cadastrarPacienteNovo, diaDaSemanaAtual, painelDetalhes, painelNovo } from "./ajudantes";
 
 // Novo atendimento em vários dias (cada um com o seu horário) e a agenda pelo teclado:
 // horário selecionado, setas, N para marcar, Enter para abrir, Ctrl+C / Ctrl+V para duplicar.
@@ -74,9 +74,7 @@ async function semCompactar(page: Page) {
   await page.getByRole("button", { name: "Filtros", exact: true }).click();
   const menu = page.getByRole("dialog", { name: "Filtros da agenda" });
   const compactar = menu.getByRole("switch", { name: "Compactar horários vazios" });
-  // O interruptor é um checkbox oculto (sr-only): em telas baixas fica fora da área visível do menu.
-  await compactar.evaluate((el: HTMLInputElement) => el.checked && el.click());
-  await expect(compactar).not.toBeChecked();
+  await alternar(compactar, false);
   await page.keyboard.press("Escape");
   await expect(menu).not.toBeInViewport();
 }
