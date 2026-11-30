@@ -12,5 +12,13 @@ export default async function FinanceiroLayout({ children }: LayoutProps<"/finan
       </div>
     );
   }
-  return <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6">{children}</div>;
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6">
+      {/* Os números ainda estão sendo conferidos (por exemplo, atendimentos sem valor nos totais). */}
+      <p role="note" aria-label="Em desenvolvimento" className="rounded-2xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+        <strong className="font-semibold">Em desenvolvimento:</strong> os números desta aba ainda estão sendo conferidos. Use como referência, não como fechamento.
+      </p>
+      {children}
+    </div>
+  );
 }

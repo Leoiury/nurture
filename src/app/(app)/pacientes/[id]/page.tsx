@@ -76,7 +76,7 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
       .is("excluido_em", null)
       .order("inicio", { ascending: false })
       .limit(1000),
-    supabase.from((semValor ? "planos_equipe" : "planos") as "planos").select("id, nome, ativo").order("nome"),
+    supabase.from((semValor ? "planos_equipe" : "planos") as "planos").select("id, nome, ativo, exige_guia").order("nome"),
     supabase
       .from("paciente_responsaveis")
       .select("responsavel:responsaveis(id, nome, cpf, email, whatsapp, pacientes:paciente_responsaveis(paciente:pacientes(id, nome)))")
@@ -98,6 +98,8 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
     whatsapp: r.whatsapp,
     outrosPacientes: r.pacientes.map((p) => p.paciente).filter((p) => p.id !== id),
   }));
+  const planoPadraoId = paciente.data.plano_id;
+  const planoExigeGuia = !!planos.data.find((p) => p.id === planoPadraoId)?.exige_guia;
   const cores = coresDoStatus(eu?.coresStatus);
   const historico: AtendimentoDoHistorico[] = atendimentos.data.map((a) => ({
     id: a.id,
@@ -134,7 +136,8 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
         ocultoParaMim={ocultos.has(id)}
       />
       {/* Guias: todos veem o saldo; gerar, renovar e editar ficam com a recepção e o ADM. */}
-      {(guias.length > 0 || !profissional) && <GuiasDoPaciente pacienteId={id} guias={guias} podeEditar={!profissional} planoPadrao={paciente.data.plano_id} />}
+      {/* Só quando há guia ou o plano padrão do paciente exige. */}
+      {(guias.length > 0 || (!profissional && planoExigeGuia)) && <GuiasDoPaciente pacienteId={id} guias={guias} podeEditar={!profissional} planoPadrao={paciente.data.plano_id} />}
       <ResponsaveisDoPaciente pacienteId={id} responsaveis={responsaveis} />
       {arquivos && (
         <section aria-label="Arquivos" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">

@@ -120,7 +120,7 @@ test.describe("telas", () => {
     await expect(page).toHaveURL(/\/agenda/);
 
     const menu = page.locator("header nav");
-    await expect(menu.getByRole("link")).toHaveText(["Calendário", "Pacientes", /^Notificações\d*$/, "Configurações"]);
+    await expect(menu.getByRole("link")).toHaveText(["Agenda", "Pacientes", /^Notificações\d*$/, "Minha conta"]);
 
     await page.goto("/profissionais");
     await expect(page).toHaveURL(/\/agenda/);

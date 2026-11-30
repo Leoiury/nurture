@@ -94,6 +94,10 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   // Na criação: outros dias, cada um com o seu horário (com repetição, cada dia vira uma série).
   const [outrosDias, setOutrosDias] = useState<{ data: string; hora: string }[]>([]);
   const [duracao, setDuracao] = useState(edicao?.duracaoMin ?? 45);
+  const [outraDuracao, setOutraDuracao] = useState(false);
+  // O que falta para marcar: só aparece depois de tentar salvar.
+  const [tentouSalvar, setTentouSalvar] = useState(false);
+  const mostrarOutraDuracao = outraDuracao || !DURACOES.includes(duracao);
   const [planoId, setPlanoId] = useState<string | null>(edicao?.planoId ?? null);
   const [tipoId, setTipoId] = useState<string | null>(edicao?.tipoId ?? inicial?.tipoId ?? null);
   const [valor, setValor] = useState(edicao?.valor != null ? String(edicao.valor).replace(".", ",") : "");
@@ -488,6 +492,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
+              if (!podeSalvar) return setTentouSalvar(true);
               void salvar();
             }}
           >
@@ -551,7 +556,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </section>
               ) : (
                 <>
-              {!edicao && <ListaDeRequisitos itens={requisitos} />}
+              {!edicao && tentouSalvar && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} />}
 
               {/* Paciente */}
               <Campo rotulo="Paciente" id="campo-paciente">
@@ -735,14 +740,23 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setDuracao(d)}
-                      aria-pressed={duracao === d}
-                      className={`rounded-full px-3 py-1.5 text-sm ${duracao === d ? "bg-accent text-white" : "bg-black/[0.04] hover:bg-black/[0.07]"}`}
+                      onClick={() => {
+                        setDuracao(d);
+                        setOutraDuracao(false);
+                      }}
+                      aria-pressed={!mostrarOutraDuracao && duracao === d}
+                      className={`rounded-full px-3 py-1.5 text-sm ${!mostrarOutraDuracao && duracao === d ? "bg-accent text-white" : "bg-black/[0.04] hover:bg-black/[0.07]"}`}
                     >
                       {d}
                     </button>
                   ))}
-                  <input
+                  {/* Outra duração: o campo só aparece quando escolhida (ou quando o plano já traz outra). */}
+                  {!mostrarOutraDuracao && (
+                    <button type="button" onClick={() => setOutraDuracao(true)} className="rounded-full bg-black/[0.04] px-3 py-1.5 text-sm hover:bg-black/[0.07]">
+                      Outra
+                    </button>
+                  )}
+                  {mostrarOutraDuracao && <input
                     id="campo-duracao"
                     type="number"
                     min={5}
@@ -752,7 +766,8 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                     onChange={(e) => setDuracao(Number(e.target.value))}
                     className={`${entradaBase} w-24`}
                     aria-label="Duração em minutos"
-                  />
+                    autoFocus={outraDuracao}
+                  />}
                 </div>
               </Campo>
 
@@ -994,7 +1009,19 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
               <button type="button" onClick={confirmando ? () => setConfirmando(false) : aoFechar} className={botaoSecundario}>
                 {confirmando ? "Voltar" : "Cancelar"}
               </button>
-              <button type="submit" disabled={!podeSalvar} className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={salvando}
+                // Falta algo: fica apagado, mas clicável (o clique mostra o que falta).
+                data-incompleto={podeSalvar ? undefined : ""}
+                onClick={(e) => {
+                  // Antes da validação do navegador: mostra a lista do que falta.
+                  if (podeSalvar) return;
+                  e.preventDefault();
+                  setTentouSalvar(true);
+                }}
+                className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50 data-[incompleto]:opacity-50"
+              >
                 {salvando
                   ? "Salvando…"
                   : confirmando

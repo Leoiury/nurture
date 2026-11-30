@@ -318,6 +318,16 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   const visaoEfetiva: Visao = visao !== "lado" && visao !== "pessoal" ? visao : modo === "dia" ? "empilhada" : "lado";
   const ladoALado = visaoEfetiva === "lado";
   const sufixoUrl = sufixoDaVisao(visao, plano.ativo, pacienteFiltrado?.id);
+  // No celular, a semana não cabe: ao abrir a agenda sem período escolhido, vai para o dia
+  // (hoje, se estiver na semana). Escolher uma semana nas abas continua abrindo a semana.
+  useEffect(() => {
+    if (modo !== "semana" || !window.matchMedia("(max-width: 639px)").matches) return;
+    if (new URLSearchParams(window.location.search).has("semana")) return;
+    router.replace(`/agenda?dia=${dias.includes(hoje) ? hoje : dias[0]}${sufixoUrl}`, { scroll: false });
+    // Só na abertura: a grade é recriada a cada período (key na página).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Ao abrir a semana atual, rola até o dia de hoje (nas visões empilhadas).
   useEffect(() => {
     if (ladoALado || modo !== "semana") return;
@@ -700,7 +710,8 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
       {criando && (
         <PainelNovoAtendimento
           key={typeof criando === "object" ? `${criando.data}${criando.hora}${criando.profissionalId}` : "novo"}
-          inicial={typeof criando === "object" ? criando : undefined}
+          // No próprio calendário, o "+" já traz quem atende (o ADM que também atende).
+          inicial={typeof criando === "object" ? criando : pessoal && meuProfissional ? { profissionalId: meuProfissional } : undefined}
           aoFechar={() => setCriando(false)}
         />
       )}

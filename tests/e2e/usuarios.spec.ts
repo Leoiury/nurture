@@ -22,7 +22,7 @@ test("adm cadastra usuário limitado; limitado sem configurações; desativar bl
   const novo = page.getByRole("dialog", { name: "Novo usuário" });
   await novo.getByLabel("Nome").fill(nome);
   await novo.getByLabel("E-mail (login)").fill(email);
-  await novo.getByRole("radio", { name: /^Limitado/ }).check();
+  await novo.getByRole("radio", { name: /^Recepção/ }).check();
   await novo.getByRole("button", { name: "Criar usuário" }).click();
   const aviso = page.getByRole("status", { name: "Senha provisória" });
   await expect(aviso).toContainText(email);
@@ -45,7 +45,7 @@ test("adm cadastra usuário limitado; limitado sem configurações; desativar bl
 
   // Troca a própria senha em Minha conta.
   await limitado.goto("/conta");
-  await expect(limitado.getByRole("region", { name: "Dados da conta" })).toContainText("Limitado");
+  await expect(limitado.getByRole("region", { name: "Dados da conta" })).toContainText("Recepção");
   const troca = limitado.getByRole("region", { name: "Trocar senha" });
   await troca.getByLabel("Nova senha", { exact: true }).fill("senha-nova-123");
   await troca.getByLabel("Repita a nova senha").fill("senha-diferente");
@@ -71,7 +71,7 @@ test("o adm não pode tirar o próprio acesso de administrador", async ({ page }
   await page.goto("/configuracoes/usuarios");
   await page.getByRole("list", { name: "Usuários" }).getByRole("button", { name: /\(você\)/ }).click();
   const edicao = page.getByRole("dialog", { name: "Editar usuário" });
-  await edicao.getByRole("radio", { name: /^Limitado/ }).check();
+  await edicao.getByRole("radio", { name: /^Recepção/ }).check();
   await edicao.getByRole("button", { name: "Salvar" }).click();
   await expect(edicao.getByRole("alert")).toContainText("seu próprio acesso");
 });

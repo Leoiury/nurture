@@ -10,6 +10,7 @@ import { salvarCoresDoCalendario } from "./actions";
 export function CoresDoCalendario({ iniciais }: { iniciais: Record<Status, string> }) {
   const [cores, setCores] = useState(iniciais);
   const [erro, setErro] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<Status | null>(null);
 
   async function salvar(novas: Record<Status, string>) {
     const anteriores = cores;
@@ -33,26 +34,44 @@ export function CoresDoCalendario({ iniciais }: { iniciais: Record<Status, strin
           Restaurar
         </button>
       </div>
-      {ROTULOS_DOS_STATUS.map(([status, rotulo]) => (
-        <div key={status} className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium">{rotulo}</p>
-          <div role="radiogroup" aria-label={rotulo} className="flex flex-wrap gap-2">
-            {PALETA_PLANOS.map((c) => (
-              <button
-                key={c.hex}
-                type="button"
-                role="radio"
-                aria-checked={cores[status] === c.hex}
-                aria-label={c.nome}
-                title={c.nome}
-                onClick={() => cores[status] !== c.hex && void salvar({ ...cores, [status]: c.hex })}
-                className={`size-8 rounded-full ring-1 ring-black/10 transition ${cores[status] === c.hex ? "outline-2 outline-offset-2 outline-[var(--accent)]" : "hover:scale-110"}`}
-                style={{ background: c.hex }}
-              />
-            ))}
-          </div>
-        </div>
-      ))}
+      {/* Uma linha por status, com a cor atual; a paleta abre ao clicar. */}
+      <ul className="flex flex-col divide-y divide-border">
+        {ROTULOS_DOS_STATUS.map(([status, rotulo]) => (
+          <li key={status} className="flex flex-col gap-2 py-2">
+            <button
+              type="button"
+              onClick={() => setAberto(aberto === status ? null : status)}
+              aria-expanded={aberto === status}
+              aria-label={`Cor de ${rotulo}`}
+              className="flex items-center gap-3 rounded-lg text-left text-sm hover:bg-background"
+            >
+              <span className="size-6 rounded-full ring-1 ring-black/10" style={{ background: cores[status] }} aria-hidden />
+              <span className="flex-1 font-medium">{rotulo}</span>
+              <span className="text-xs text-muted">{aberto === status ? "Fechar" : "Mudar"}</span>
+            </button>
+            {aberto === status && (
+              <div role="radiogroup" aria-label={rotulo} className="flex flex-wrap gap-2 pl-9">
+                {PALETA_PLANOS.map((c) => (
+                  <button
+                    key={c.hex}
+                    type="button"
+                    role="radio"
+                    aria-checked={cores[status] === c.hex}
+                    aria-label={c.nome}
+                    title={c.nome}
+                    onClick={() => {
+                      setAberto(null);
+                      if (cores[status] !== c.hex) void salvar({ ...cores, [status]: c.hex });
+                    }}
+                    className={`size-7 rounded-full ring-1 ring-black/10 transition ${cores[status] === c.hex ? "outline-2 outline-offset-2 outline-[var(--accent)]" : "hover:scale-110"}`}
+                    style={{ background: c.hex }}
+                  />
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
       {erro && (
         <p role="alert" className="text-sm text-danger">
           {erro}

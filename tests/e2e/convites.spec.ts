@@ -138,7 +138,7 @@ test("pela ficha: o ADM escolhe o tipo, a pessoa cria usuário e senha, e entra 
   await page.goto(`/profissionais/${prof.id}`);
   const acesso = page.getByRole("region", { name: "Acesso" });
   await acesso.getByRole("button", { name: "Gerar login" }).click();
-  await acesso.getByRole("radio", { name: /^Limitado/ }).check();
+  await acesso.getByRole("radio", { name: /^Recepção/ }).check();
   await acesso.getByRole("button", { name: "Salvar" }).click();
   await expect(acesso.getByRole("link", { name: "Enviar pelo WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/5511987654321\?text=/);
   const link = (await acesso.getByRole("textbox", { name: "Mensagem" }).inputValue()).match(/https?:\/\/\S+\/cadastro\/\S+/)![0];

@@ -145,6 +145,8 @@ export function PainelAtendimento({ id, aoFechar, aoEditar, mostrarLinkDoPacient
   const recarregar = () => setVersao((v) => v + 1);
 
   const a = dados?.atendimento;
+  // Quem atende tem "Realizar/Continuar" (registro ou anamnese) como ação principal.
+  const acaoClinica = !acoes.planejamento && (!!dados?.anamnese?.atende || (!!dados?.registro?.atende && !dados?.anamnese));
   const p = a?.paciente;
 
   function editar() {
@@ -256,7 +258,8 @@ export function PainelAtendimento({ id, aoFechar, aoEditar, mostrarLinkDoPacient
             {modo === "ver" && dados.podeAlterar && (
               <section className="flex flex-col gap-3">
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={editar} className={botaoPrimario}>
+                  {/* Com "Realizar/Continuar atendimento" acima, Editar fica em segundo plano. */}
+                  <button type="button" onClick={editar} className={acaoClinica ? botaoSecundario : botaoPrimario}>
                     Editar
                   </button>
                   {acoes.planejamento ? (
@@ -380,11 +383,13 @@ export function PainelAtendimento({ id, aoFechar, aoEditar, mostrarLinkDoPacient
                   </dd>
                 </>
               )}
-              <dt className="text-muted">Status</dt>
-              <dd>
-                {ROTULO_STATUS[a.status]}
-                {a.status === "desmarcado" && a.motivo_desmarcacao && <span className="text-muted"> · {a.motivo_desmarcacao}</span>}
-              </dd>
+              {/* O status já está na faixa acima; aqui, só o motivo de quem desmarcou. */}
+              {a.status === "desmarcado" && a.motivo_desmarcacao && (
+                <>
+                  <dt className="text-muted">Motivo</dt>
+                  <dd>{a.motivo_desmarcacao}</dd>
+                </>
+              )}
               {a.recorrencia && dados.serie && (
                 <>
                   <dt className="text-muted">Série</dt>

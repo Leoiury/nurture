@@ -49,7 +49,7 @@ export default async function UsuariosPage() {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
         <strong className="font-medium text-foreground">Administrador</strong>: acesso a tudo, inclusive configurações, planejamento, importação e
-        usuários. <strong className="font-medium text-foreground">Limitado</strong> (recepção): tudo do administrador, menos o financeiro; não vê
+        usuários. <strong className="font-medium text-foreground">Recepção</strong>: tudo do administrador, menos o financeiro; não vê
         valores e não cria nem altera administradores.
       </p>
       <Convites profissionais={semLogin} />

@@ -132,7 +132,9 @@ export function VisaoLadoALado({ dias, hoje, colunas, visiveis, porColuna, compa
                 >
                   {diaDoMes(dia)}
                 </span>
-                <span className="text-xs text-muted">{total}</span>
+                <span className="whitespace-nowrap text-xs text-muted">
+                  {total} {total === 1 ? "atendimento" : "atendimentos"}
+                </span>
                 <EtiquetaDiaEspecial dias={especiais[dia]} compacta />
                 <EtiquetaComemoracao nomes={comemoracoes[dia]} compacta />
               </Link>

@@ -19,9 +19,9 @@ export type UsuarioDaLista = {
 
 type Profissional = { id: string; nome: string };
 
-export const ROTULO_PERFIL: Record<Perfil, string> = { adm: "Administrador", limitado: "Limitado", profissional: "Profissional" };
+export const ROTULO_PERFIL: Record<Perfil, string> = { adm: "Administrador", limitado: "Recepção", profissional: "Profissional" };
 export const DESCRICAO_PERFIL: Record<Perfil, string> = {
-  limitado: "Recepção: tudo do administrador, menos o financeiro; não vê valores e não mexe em administradores.",
+  limitado: "Tudo do administrador, menos o financeiro; não vê valores e não mexe em administradores.",
   profissional: "Os próprios atendimentos e os pacientes; nunca vê valores. Precisa de um profissional vinculado.",
   adm: "Tudo, inclusive configurações, planejamento, importação e usuários.",
 };
