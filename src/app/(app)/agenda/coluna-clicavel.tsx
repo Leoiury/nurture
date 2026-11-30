@@ -12,6 +12,7 @@ import { encaixar, minutosNaPosicao, posicaoY, type Segmento } from "@/lib/agend
 import { formatarHora } from "@/lib/agenda/tempo";
 import { TEMPO_DE_TOQUE_LONGO, TOLERANCIA_DO_TOQUE, comModificador, useArraste } from "./arraste";
 import { DICA_DO_CURSOR, useCursorDaGrade } from "./cursor-da-grade";
+import { FundoDaTemporaria } from "./escala-temporaria-na-grade";
 
 export type NovoNoHorario = { data: string; hora: string; profissionalId: string };
 
@@ -167,6 +168,7 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
           {!compacta && (segurando ? `Segure… ${formatarHora(previa)}` : `+ ${formatarHora(previa)}`)}
         </div>
       )}
+      <FundoDaTemporaria chave={chave} segmentos={segmentos} px={px} />
       {children}
       {/* Horário selecionado (teclado): moldura por cima dos cards, sem bloquear cliques. */}
       {selecionado !== null && (

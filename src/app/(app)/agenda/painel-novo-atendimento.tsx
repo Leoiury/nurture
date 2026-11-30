@@ -27,6 +27,7 @@ import {
   buscarHorariosLivres,
   criarPaciente,
   diasEspeciaisNoPeriodo,
+  escalasTemporariasNoPeriodo,
   opcoesDoFormulario,
   verificarConflitos,
   type BuscaDeHorarios,
@@ -260,6 +261,26 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
       clearTimeout(t);
     };
   }, [todasCandidatas]);
+
+  // Profissional com a escala alterada no período (férias, outro horário): aviso, sem bloquear.
+  const [temporarias, setTemporarias] = useState<Awaited<ReturnType<typeof escalasTemporariasNoPeriodo>>>([]);
+  useEffect(() => {
+    if (!todasCandidatas.length || !profissionais.length) return;
+    let ativo = true;
+    const t = setTimeout(() => {
+      escalasTemporariasNoPeriodo(profissionais, todasCandidatas[0], todasCandidatas.at(-1)!)
+        .then((r) => {
+          if (ativo) setTemporarias(r);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => {
+      ativo = false;
+      clearTimeout(t);
+    };
+  }, [todasCandidatas, profissionais]);
+  const temporariasNasDatas =
+    todasCandidatas.length && profissionais.length ? temporarias.filter((t) => profissionais.includes(t.profissionalId) && todasCandidatas.some((d) => t.inicio <= d && d <= t.fim)) : [];
 
   // Conflitos: consulta o banco um instante depois da última mudança nos campos.
   useEffect(() => {
@@ -932,6 +953,18 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200" aria-live="polite">
                   {especialDaData.map((d) => `${ROTULO_TIPO_DIA[d.tipo]}: ${d.nome}`).join(" · ")}
                   {semExpediente(especialDaData) ? " — dá para marcar mesmo assim." : ""}
+                </p>
+              )}
+
+              {temporariasNasDatas.length > 0 && opcoes && (
+                <p role="note" aria-label="Escala alterada" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+                  {temporariasNasDatas
+                    .map(
+                      (t) =>
+                        `${nomeAbreviado(opcoes.profissionais.find((p) => p.id === t.profissionalId)?.nome ?? "")}: ${t.motivo} (${dataCurta(t.inicio)} a ${dataCurta(t.fim)}${t.semHorario ? ", não atende" : ", escala alterada"})`,
+                    )
+                    .join(" · ")}
+                  {" — dá para marcar mesmo assim."}
                 </p>
               )}
 

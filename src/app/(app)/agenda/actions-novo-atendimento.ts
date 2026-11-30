@@ -5,7 +5,7 @@
 import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
 import { revalidatePath } from "next/cache";
 import { carregarDiasEspeciais, carregarEscalas } from "@/lib/agenda/dados";
-import { escalaDoDia, intersecao } from "@/lib/agenda/escala";
+import { escalaNaData, intersecao } from "@/lib/agenda/escala";
 import { semExpediente } from "@/lib/agenda/feriados";
 import { horariosEmSequencia, horariosLivres, type Ocupacao } from "@/lib/agenda/horarios-livres";
 import { MAXIMO_DE_SESSOES, candidatasDaSerie, datasDaSerie, datasSemBloqueios, type FimDaSerie, type Frequencia } from "@/lib/agenda/recorrencia";
@@ -345,7 +345,7 @@ export async function buscarHorariosLivres(b: BuscaDeHorarios): Promise<{ sugest
   for (let d = inicio; d <= fim; d = somarDias(d, 1)) if (!semExpediente(especiais[d])) dias.push(d);
   // Um grupo trabalha junto só onde a escala de todos coincide.
   const expedienteDo = (grupo: string[], data: string) =>
-    grupo.map((id) => escalaDoDia(escalas.get(id) ?? null, data, especiais[data])).reduce((a, b) => intersecao(a, b));
+    grupo.map((id) => escalaNaData(escalas.get(id), data, especiais[data])).reduce((a, b) => intersecao(a, b));
 
   const ocupacao = new Map<string, Ocupacao[]>();
   const ocupacaoDoPaciente: Ocupacao[] = [];
@@ -432,4 +432,29 @@ export async function desfazerColagem(ids: string[]): Promise<{ ok: true; quanti
   if (error) return { ok: false, erro: error.message };
   revalidatePath("/agenda");
   return { ok: true, quantidade: data };
+}
+
+/** Alterações temporárias da escala (férias, outro horário) dos profissionais que tocam o período. */
+export async function escalasTemporariasNoPeriodo(
+  profissionalIds: string[],
+  inicio: string,
+  fim: string,
+): Promise<{ profissionalId: string; motivo: string; inicio: string; fim: string; semHorario: boolean }[]> {
+  if (profissionalIds.length === 0 || !ehDataValida(inicio) || !ehDataValida(fim)) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("escalas_temporarias")
+    .select("profissional_id, motivo, data_inicio, data_fim, intervalos")
+    .in("profissional_id", profissionalIds)
+    .lte("data_inicio", fim)
+    .gte("data_fim", inicio)
+    .order("data_inicio");
+  if (error) return [];
+  return data.map((t) => ({
+    profissionalId: t.profissional_id,
+    motivo: t.motivo,
+    inicio: t.data_inicio,
+    fim: t.data_fim,
+    semHorario: (t.intervalos as unknown[]).length === 0,
+  }));
 }

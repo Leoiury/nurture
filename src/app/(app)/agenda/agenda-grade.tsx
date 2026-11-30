@@ -21,6 +21,7 @@ import { ProvedorDeArraste, type AlvoDoArraste } from "./arraste";
 import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco } from "./comum";
 import type { NovoNoHorario } from "./coluna-clicavel";
 import { ProvedorDoCursor, type Cursor } from "./cursor-da-grade";
+import { ProvedorDeTemporarias, type TemporariasDaGrade } from "./escala-temporaria-na-grade";
 import { FiltrosAvancados, type OpcoesDosFiltros } from "./filtros-avancados";
 import { MenuLateral } from "./menu-lateral";
 import { PainelAtendimento } from "./painel-atendimento";
@@ -71,9 +72,11 @@ type Props = {
   coresDoStatus?: Record<Status, string>;
   /** Agenda completa: cores por status do usuário, para alternar com as dos planos no menu. */
   coresParaAlternar?: Record<Status, string>;
+  /** Alterações temporárias da escala (férias, outro horário), por coluna "dia|profissional". */
+  temporarias?: TemporariasDaGrade;
 };
 
-export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar }: Props) {
+export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profissionais, atendimentos, especiais, lembretes, navegacao, navegacaoNoMenu, planejamento, urlDoPlanejamento, pessoal, pacienteFiltrado, alternarCalendario, meuProfissional, coresDoStatus, coresParaAlternar, temporarias = {} }: Props) {
   // Colunas e filtros escolhidos continuam ao trocar de semana, dia ou visão (ver EscolhasDaSessao).
   const [guardadas] = useState(() => lerEscolhasDaSessao(dono));
   const [escolhaDeColunas, setEscolhaDeColunas] = useState<Record<string, boolean>>(guardadas?.colunas ?? {});
@@ -473,6 +476,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   const grade = (
     <ProvedorDeArraste aoSoltar={soltar} aoDica={(texto) => setAviso({ texto })} outros={pessoal?.outros}>
     <ProvedorDoCursor value={contextoDoCursor}>
+    <ProvedorDeTemporarias value={temporarias}>
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {plano.ativo && planejamento && <FaixaDoPlanejamento planejamento={plano} urlSair={planejamento.urlSair} aoAviso={(texto) => setAviso({ texto })} />}
 
@@ -742,6 +746,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         </div>
       )}
     </div>
+    </ProvedorDeTemporarias>
     </ProvedorDoCursor>
     </ProvedorDeArraste>
   );

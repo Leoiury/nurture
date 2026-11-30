@@ -1134,6 +1134,57 @@ export type Database = {
         }
         Relationships: []
       }
+      escalas_temporarias: {
+        Row: {
+          atualizado_em: string
+          criado_em: string
+          criado_por: string | null
+          data_fim: string
+          data_inicio: string
+          id: string
+          intervalos: Json
+          motivo: string
+          profissional_id: string
+        }
+        Insert: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          data_fim: string
+          data_inicio: string
+          id?: string
+          intervalos?: Json
+          motivo: string
+          profissional_id: string
+        }
+        Update: {
+          atualizado_em?: string
+          criado_em?: string
+          criado_por?: string | null
+          data_fim?: string
+          data_inicio?: string
+          id?: string
+          intervalos?: Json
+          motivo?: string
+          profissional_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "escalas_temporarias_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "escalas_temporarias_profissional_id_fkey"
+            columns: ["profissional_id"]
+            isOneToOne: false
+            referencedRelation: "profissionais"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       feriados: {
         Row: {
           atualizado_em: string
@@ -2527,6 +2578,7 @@ export type Database = {
         Returns: undefined
       }
       eh_adm: { Args: never; Returns: boolean }
+      eh_gestao: { Args: never; Returns: boolean }
       eh_profissional: { Args: never; Returns: boolean }
       excluir_arquivo: { Args: { p_id: string }; Returns: undefined }
       excluir_atendimentos: {
@@ -2727,6 +2779,17 @@ export type Database = {
       }
       saldo_do_atendimento: { Args: { p_id: string }; Returns: number }
       salvar_anamnese: { Args: { p_id: string }; Returns: number }
+      salvar_escala_temporaria: {
+        Args: {
+          p_fim: string
+          p_id?: string
+          p_inicio: string
+          p_intervalos: Json
+          p_motivo: string
+          p_profissional: string
+        }
+        Returns: string
+      }
       salvar_registro: {
         Args: { p_atendimento: string; p_finalizar?: boolean }
         Returns: number
