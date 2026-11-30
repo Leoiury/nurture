@@ -34,6 +34,21 @@ export type Database = {
   }
   public: {
     Tables: {
+      agenda_mudancas: {
+        Row: {
+          id: boolean
+          mudou_em: string
+        }
+        Insert: {
+          id?: boolean
+          mudou_em?: string
+        }
+        Update: {
+          id?: boolean
+          mudou_em?: string
+        }
+        Relationships: []
+      }
       anamnese_perguntas: {
         Row: {
           atualizado_em: string

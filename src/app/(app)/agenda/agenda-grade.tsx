@@ -13,6 +13,7 @@ import { FILTROS_VAZIOS, ajustarAoFiltro, aplicarFiltros, quantosFiltros, type F
 import { ajustarMinuto, moverNaColuna, primeiroMinuto } from "@/lib/agenda/cursor";
 import { conflitosDoPaciente, type OutroDoPaciente } from "@/lib/agenda/pessoal";
 import { lerIdNovo, quando as quandoFormatado, type Operacao } from "@/lib/agenda/planejamento";
+import { createClient as criarClienteDoNavegador } from "@/lib/supabase/client";
 import { ProvedorDeAcoes } from "./acoes-da-agenda";
 import { mover } from "./actions";
 import { criarAtendimentos, desfazerColagem, duplicarAtendimento } from "./actions-novo-atendimento";
@@ -320,6 +321,32 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
     // Só na abertura: a grade é recriada a cada semana (key na página).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Tempo real: alguém mudou a agenda (aqui ou em outra tela) → recarrega os dados, sem
+  // perder filtros nem colunas. Espera fechar painéis e formulários e terminar um arraste.
+  const [mudouFora, setMudouFora] = useState(false);
+  const [conectado, setConectado] = useState(false);
+  useEffect(() => {
+    const supabase = criarClienteDoNavegador();
+    const canal = supabase
+      .channel(`agenda-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "agenda_mudancas" }, () => setMudouFora(true))
+      .subscribe((status) => setConectado(status === "SUBSCRIBED"));
+    return () => {
+      void supabase.removeChannel(canal);
+    };
+  }, []);
+  const ocupado = !!(selecionado || criando || editando || realizando || confirmacao);
+  useEffect(() => {
+    if (!mudouFora || ocupado) return;
+    const t = setInterval(() => {
+      if (document.body.classList.contains("cursor-grabbing")) return;
+      clearInterval(t);
+      setMudouFora(false);
+      router.refresh();
+    }, 1000);
+    return () => clearInterval(t);
+  }, [mudouFora, ocupado, router]);
 
   // Teclado: horário selecionado (setas), N marca, Enter abre, Ctrl+C copia, Ctrl+V cola.
   const [cursor, setCursor] = useState<Cursor | null>(null);
@@ -700,6 +727,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         </>
       )}
 
+      {conectado && <span data-tempo-real hidden />}
       {aviso && (
         <div
           role="status"
