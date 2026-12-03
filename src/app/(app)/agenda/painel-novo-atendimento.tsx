@@ -95,8 +95,6 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   const [outrosDias, setOutrosDias] = useState<{ data: string; hora: string }[]>([]);
   const [duracao, setDuracao] = useState(edicao?.duracaoMin ?? 45);
   const [outraDuracao, setOutraDuracao] = useState(false);
-  // O que falta para marcar: só aparece depois de tentar salvar.
-  const [tentouSalvar, setTentouSalvar] = useState(false);
   const mostrarOutraDuracao = outraDuracao || !DURACOES.includes(duracao);
   const [planoId, setPlanoId] = useState<string | null>(edicao?.planoId ?? null);
   const [tipoId, setTipoId] = useState<string | null>(edicao?.tipoId ?? inicial?.tipoId ?? null);
@@ -492,7 +490,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!podeSalvar) return setTentouSalvar(true);
+              if (!podeSalvar) return;
               void salvar();
             }}
           >
@@ -556,7 +554,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </section>
               ) : (
                 <>
-              {!edicao && tentouSalvar && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} />}
+              {!edicao && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} />}
 
               {/* Paciente */}
               <Campo rotulo="Paciente" id="campo-paciente">
@@ -1012,13 +1010,11 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
               <button
                 type="submit"
                 disabled={salvando}
-                // Falta algo: fica apagado, mas clicável (o clique mostra o que falta).
+                // Falta algo: fica apagado (a lista acima mostra o quê).
                 data-incompleto={podeSalvar ? undefined : ""}
                 onClick={(e) => {
-                  // Antes da validação do navegador: mostra a lista do que falta.
-                  if (podeSalvar) return;
-                  e.preventDefault();
-                  setTentouSalvar(true);
+                  // Antes da validação do navegador: a lista do que falta já está à vista.
+                  if (!podeSalvar) e.preventDefault();
                 }}
                 className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50 data-[incompleto]:opacity-50"
               >
