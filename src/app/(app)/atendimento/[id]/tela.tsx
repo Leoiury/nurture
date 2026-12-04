@@ -18,7 +18,7 @@ import type { ArquivoDoPaciente } from "../../arquivos/dados";
 import { IconeGuia } from "../../agenda/icone-guia";
 import { dadosDeEdicao } from "../../agenda/painel-atendimento";
 import { PainelNovoAtendimento } from "../../agenda/painel-novo-atendimento";
-import { definirModeloPreferido, guardarRegistro, salvarRegistro } from "../actions";
+import { definirModeloPreferido, desfazerProposta, guardarRegistro, proporRegistro, salvarRegistro } from "../actions";
 import { BarraDeFormatacao, EditorDeTexto, LARGURA_COM_FOLHA } from "../editor-de-texto";
 import { AcoesDeExportacao } from "../exportacao";
 import { ITEM_DO_MENU, MenuSuspenso } from "../menu-suspenso";
@@ -39,9 +39,16 @@ type Props = {
   statusAtual: Status;
   /** Nome de quem está escrevendo, para os documentos exportados. */
   profissional: string;
+  /**
+   * "Ver como" (Desenvolvedor): nada é guardado; o texto vai como proposta para o
+   * profissional aprovar. `pendente`: a proposta já enviada, que pode ser atualizada ou desfeita.
+   */
+  proposta?: { pendente: string | null };
 };
 
-export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia, detalhes, conteudoInicial, versao, statusAtual, profissional }: Props) {
+const NAO_GUARDA = async () => ({ ok: true });
+
+export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia, detalhes, conteudoInicial, versao, statusAtual, profissional, proposta }: Props) {
   const router = useRouter();
   const [modelo, setModelo] = useState<ModeloDoRegistro>(conteudoInicial.modelo);
   const [editorAtivo, setEditorAtivo] = useState<Editor | null>(null);
@@ -49,7 +56,9 @@ export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia,
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  const gravar = useCallback((c: ConteudoDoRegistro) => guardarRegistro(id, c), [id]);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const emProposta = !!proposta;
+  const gravar = useCallback((c: ConteudoDoRegistro) => (emProposta ? NAO_GUARDA() : guardarRegistro(id, c)), [id, emProposta]);
   const { situacao, mudou, guardarAgora, parar, retomar, atual } = useGuardarSozinho<ConteudoDoRegistro>(conteudoInicial, gravar);
 
   const mudar = (parte: Partial<ConteudoDoRegistro>) => mudou({ ...atual.current, ...parte });
@@ -61,7 +70,7 @@ export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia,
     setModelo(novo);
     setEditorAtivo(null); // o campo em que se escrevia pode ter saído da tela
     mudar({ modelo: novo });
-    void definirModeloPreferido(novo).catch(() => null);
+    if (!emProposta) void definirModeloPreferido(novo).catch(() => null);
   }
 
   const voltarDepois = versao > 0 ? `/atendimento/${id}?editar=1` : `/atendimento/${id}`;
@@ -70,7 +79,30 @@ export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia,
   // Já finalizado antes: salvar só cria uma versão, sem mexer no status.
   const soNovaVersao = versao > 0;
 
+  async function propor() {
+    setSalvando(true);
+    setErro(null);
+    setAviso(null);
+    const r = await proporRegistro(id, atual.current, !soNovaVersao).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
+    setSalvando(false);
+    if (!r.ok) return setErro(r.erro);
+    setAviso("Proposta enviada. O profissional vai aprovar ou recusar.");
+    router.refresh();
+  }
+
+  async function desfazer(propostaId: string) {
+    setSalvando(true);
+    setErro(null);
+    setAviso(null);
+    const r = await desfazerProposta(propostaId).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
+    setSalvando(false);
+    if (!r.ok) return setErro(r.erro);
+    setAviso("Proposta desfeita. Nada mudou no registro.");
+    router.refresh();
+  }
+
   async function concluir() {
+    if (emProposta) return propor();
     setSalvando(true);
     setErro(null);
     await parar();
@@ -167,7 +199,13 @@ export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia,
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <p role="status" className="pointer-events-auto rounded-full bg-surface/95 px-3 py-1.5 text-xs text-muted shadow-sm ring-1 ring-black/5 backdrop-blur">
-          {situacao === "guardando" ? "Guardando…" : situacao === "erro" ? "Não foi possível guardar. Vamos tentar de novo." : "Texto guardado"}
+          {emProposta
+            ? (aviso ?? (proposta.pendente ? "Há uma proposta sua aguardando o profissional." : "Ver como: o texto não é guardado; envie como proposta."))
+            : situacao === "guardando"
+              ? "Guardando…"
+              : situacao === "erro"
+                ? "Não foi possível guardar. Vamos tentar de novo."
+                : "Texto guardado"}
         </p>
         {erro && (
           <p role="alert" className="pointer-events-auto rounded-full bg-surface px-3 py-1.5 text-sm text-danger shadow-sm">
@@ -178,8 +216,25 @@ export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia,
           <Link href={urlDosProximos} className="rounded-full bg-surface px-4 py-2.5 text-sm font-medium shadow-md ring-1 ring-black/5 hover:shadow-lg">
             Próximos atendimentos
           </Link>
+          {proposta?.pendente && (
+            <button type="button" disabled={salvando} onClick={() => void desfazer(proposta.pendente!)} className="rounded-full bg-surface px-4 py-2.5 text-sm font-medium text-danger shadow-md ring-1 ring-black/5 hover:shadow-lg disabled:opacity-50">
+              Desfazer proposta
+            </button>
+          )}
           <button type="button" disabled={salvando} onClick={() => void concluir()} className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-black/20 transition hover:brightness-110 disabled:opacity-50">
-            {salvando ? "Salvando…" : soNovaVersao ? "Salvar nova versão" : statusAtual === "atendido" ? "Salvar registro" : "Finalizar atendimento"}
+            {emProposta
+              ? salvando
+                ? "Enviando…"
+                : proposta.pendente
+                  ? "Atualizar proposta"
+                  : "Propor registro"
+              : salvando
+                ? "Salvando…"
+                : soNovaVersao
+                  ? "Salvar nova versão"
+                  : statusAtual === "atendido"
+                    ? "Salvar registro"
+                    : "Finalizar atendimento"}
           </button>
         </div>
       </div>

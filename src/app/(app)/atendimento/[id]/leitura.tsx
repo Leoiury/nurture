@@ -17,7 +17,8 @@ export type RegistroParaLer = {
   profissionalId: string;
   profissional: string;
   versaoAtual: number;
-  versoes: { versao: number; conteudo: ConteudoDoRegistro; salvaEm: string }[];
+  /** deProposta: veio de uma proposta do Desenvolvedor, aprovada pelo profissional. */
+  versoes: { versao: number; conteudo: ConteudoDoRegistro; salvaEm: string; deProposta?: boolean }[];
 };
 
 export type CabecalhoDoAtendimento = { paciente: { id: string; nome: string }; inicio: string; fim: string };
@@ -127,14 +128,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
                 Versão {exibida.versao} de {registro.versaoAtual}.
               </p>
             )}
-            {exibida.conteudo.modelo === "relatorio" ? (
-              <section aria-label="Relatório">
-                <TextoDoRegistro folha valor={exibida.conteudo.relatorio} rotulo="Texto do relatório" />
-              </section>
-            ) : (
-              exibida.conteudo.topicos.map((t) => <Bloco key={t.perguntaId} titulo={t.pergunta} conteudo={t.resposta} />)
-            )}
-            <Bloco titulo="Observações" conteudo={exibida.conteudo.observacoes} />
+            <ConteudoLido conteudo={exibida.conteudo} />
 
             <section aria-label="Histórico de versões" className="flex flex-col gap-2 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">
               <h2 className="font-semibold">Histórico de versões</h2>
@@ -150,6 +144,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
                       <span>
                         Versão {v.versao}
                         {v.versao === registro.versaoAtual ? " (atual)" : ""}
+                        {v.deProposta && <span className="ml-2 text-xs font-normal text-muted">proposta do Desenvolvedor, aprovada</span>}
                       </span>
                       <span className="tabular-nums">{dataHoraCurta.format(new Date(v.salvaEm))}</span>
                     </button>
@@ -160,6 +155,22 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
           </div>
         )}
       </div>
+    </>
+  );
+}
+
+/** O texto de um registro (tópicos ou relatório, e as observações), só para ler. */
+export function ConteudoLido({ conteudo }: { conteudo: ConteudoDoRegistro }) {
+  return (
+    <>
+      {conteudo.modelo === "relatorio" ? (
+        <section aria-label="Relatório">
+          <TextoDoRegistro folha valor={conteudo.relatorio} rotulo="Texto do relatório" />
+        </section>
+      ) : (
+        conteudo.topicos.map((t) => <Bloco key={t.perguntaId} titulo={t.pergunta} conteudo={t.resposta} />)
+      )}
+      <Bloco titulo="Observações" conteudo={conteudo.observacoes} />
     </>
   );
 }

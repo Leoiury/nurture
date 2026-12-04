@@ -51,3 +51,31 @@ export async function definirModeloPreferido(modelo: ModeloDoRegistro): Promise<
   const supabase = await createClient();
   await supabase.rpc("definir_modelo_atendimento", { p_modelo: modelo });
 }
+
+/** "Ver como" (Desenvolvedor): o registro vai como proposta; o profissional aprova ou recusa. */
+export async function proporRegistro(id: string, conteudo: ConteudoDoRegistro, finalizar: boolean): Promise<Resultado> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("propor_registro", { p_atendimento: id, p_conteudo: conteudo as unknown as Json, p_finalizar: finalizar });
+  if (error) return { ok: false, erro: error.code === "P0001" ? error.message : "Não foi possível enviar a proposta." };
+  revalidatePath(`/atendimento/${id}`);
+  revalidatePath("/notificacoes");
+  return { ok: true };
+}
+
+/** Quem propôs desfaz a própria proposta pendente; o registro não muda. */
+export async function desfazerProposta(propostaId: string): Promise<Resultado> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("desfazer_proposta", { p_id: propostaId });
+  if (error) return { ok: false, erro: error.code === "P0001" ? error.message : "Não foi possível desfazer." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** O profissional aprova (vira uma versão do registro dele) ou recusa a proposta. */
+export async function decidirProposta(propostaId: string, aprovar: boolean): Promise<Resultado> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("decidir_proposta", { p_id: propostaId, p_aprovar: aprovar });
+  if (error) return { ok: false, erro: error.code === "P0001" ? error.message : "Não foi possível salvar a decisão." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

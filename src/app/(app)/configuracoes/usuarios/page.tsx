@@ -39,6 +39,19 @@ export default async function UsuariosPage() {
     foto: u.profissional_id ? { tipo: "profissionais", id: u.profissional_id, caminho: u.profissional?.foto ?? null } : { tipo: "usuarios", id: u.id, caminho: u.foto },
   }));
 
+  // Uso do "ver como" (perfil Desenvolvedor): a direção consulta aqui.
+  const sessoes =
+    eu?.perfil === "adm"
+      ? ((
+          await supabase
+            .from("ver_como_sessoes")
+            .select("id, inicio, fim, desenvolvedor:usuarios!desenvolvedor_id(nome), usuario:usuarios!usuario_id(nome)")
+            .order("inicio", { ascending: false })
+            .limit(30)
+        ).data ?? [])
+      : [];
+  const quando = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+
   const comLogin = new Set(usuarios.data.filter((u) => u.ativo).map((u) => u.profissional_id));
   const semLogin: ProfissionalSemLogin[] = profissionais.data
     .filter((p) => !comLogin.has(p.id))
@@ -56,6 +69,24 @@ export default async function UsuariosPage() {
       </p>
       <Convites profissionais={semLogin} />
       <ListaDeUsuarios usuarios={lista} profissionais={profissionais.data} euId={eu?.id ?? ""} podeAdm={eu?.perfil === "adm"} />
+      {sessoes.length > 0 && (
+        <section aria-label="Uso do ver como" className="flex flex-col gap-2 rounded-2xl bg-surface p-4 text-sm ring-1 ring-black/5">
+          <h2 className="font-semibold">Uso do “ver como”</h2>
+          <p className="text-xs text-muted">Quando o Desenvolvedor viu o sistema como outro usuário (só leitura). As 30 mais recentes.</p>
+          <ul className="flex flex-col gap-1">
+            {sessoes.map((s) => (
+              <li key={s.id} className="flex flex-wrap justify-between gap-2">
+                <span>
+                  {s.desenvolvedor.nome} como <strong className="font-medium">{s.usuario.nome}</strong>
+                </span>
+                <span className="text-muted tabular-nums">
+                  {quando.format(new Date(s.inicio))} – {s.fim ? quando.format(new Date(s.fim)) : "agora"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

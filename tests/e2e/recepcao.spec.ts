@@ -182,7 +182,7 @@ test("configurações e usuários: sem importação; não mexe em administradore
   const linhasDeAdm = lista.getByRole("button").filter({ hasText: "Administrador" });
   await expect(linhasDeAdm.first()).toBeVisible();
   for (const linha of await linhasDeAdm.all()) await expect(linha).toBeDisabled();
-  await expect(lista.getByRole("button").filter({ hasText: /^Recepção \d/ }).first()).toBeEnabled();
+  await expect(lista.getByRole("button").filter({ hasText: /^\S{1,2}Recepção \d/ }).first()).toBeEnabled();
   await page.getByRole("button", { name: "+ Novo usuário" }).click();
   const novo = page.getByRole("dialog", { name: "Novo usuário" });
   await expect(novo.getByRole("radio", { name: /^Administrador/ })).toHaveCount(0);

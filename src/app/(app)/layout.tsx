@@ -6,6 +6,7 @@ import { LogoHorizontal } from "../marca";
 import { AjudaAgendaAntiga } from "./ajuda-agenda-antiga";
 import { NavPrincipal } from "./nav-principal";
 import { contarNotificacoes } from "./notificacoes/dados";
+import { FaixaVerComo } from "./ver-como/faixa-ver-como";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const usuario = await usuarioAtual();
@@ -30,6 +31,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     // Altura fixa da janela: as páginas ocupam o espaço restante (a agenda se ajusta a ele).
     <div className="flex h-dvh flex-col">
+      {usuario.vendoComo && <FaixaVerComo nome={usuario.nome} perfil={usuario.perfil} />}
       <header data-cabecalho-app className="faixa-da-marca relative flex shrink-0 items-center justify-between gap-3 bg-surface px-4 py-2 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-6">
           {/* No celular, o nome some para o menu caber ("Agenda" leva ao mesmo lugar). */}
@@ -39,6 +41,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <NavPrincipal perfil={usuario.perfil} pendentes={contagem.total} />
         </div>
         <div className="flex items-center gap-3 text-sm">
+          {/* Perfil Desenvolvedor: ver o sistema como outro usuário. */}
+          {usuario.desenvolvedor && (
+            <Link href="/ver-como" className="rounded-full bg-black/[0.04] px-3 py-1 text-xs font-medium text-muted hover:bg-black/[0.07] hover:text-foreground">
+              Ver como
+            </Link>
+          )}
           <Link href="/conta" title="Minha conta" className="hidden text-muted hover:text-foreground sm:inline">
             {usuario.nome}
           </Link>
