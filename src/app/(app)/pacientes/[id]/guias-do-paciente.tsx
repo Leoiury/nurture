@@ -4,16 +4,27 @@
 // recepção e o ADM, gerar uma guia nova, renovar e editar.
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hoje } from "@/lib/agenda/tempo";
 import type { ControleDeGuia } from "../../agenda/actions-guias";
 import { FormNovaGuia, ResumoDaGuia, botaoSecundario } from "../../agenda/guia-formularios";
 
-type Props = { pacienteId: string; guias: ControleDeGuia[]; podeEditar: boolean; planoPadrao: string | null };
+type Props = {
+  pacienteId: string;
+  guias: ControleDeGuia[];
+  podeEditar: boolean;
+  planoPadrao: string | null;
+  /** Veio do menu "Gerar guia" da ficha: já abre o formulário. */
+  gerarAoAbrir?: boolean;
+};
 
-export function GuiasDoPaciente({ pacienteId, guias, podeEditar, planoPadrao }: Props) {
+export function GuiasDoPaciente({ pacienteId, guias, podeEditar, planoPadrao, gerarAoAbrir = false }: Props) {
   const router = useRouter();
-  const [gerando, setGerando] = useState(false);
+  const [gerando, setGerando] = useState(podeEditar && gerarAoAbrir);
+  const secao = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (gerarAoAbrir) secao.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [gerarAoAbrir]);
   const [aviso, setAviso] = useState<string | null>(null);
 
   function concluido(texto: string) {
@@ -23,7 +34,7 @@ export function GuiasDoPaciente({ pacienteId, guias, podeEditar, planoPadrao }: 
   }
 
   return (
-    <section id="guias" aria-label="Guias" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">
+    <section ref={secao} id="guias" aria-label="Guias" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-semibold">Guias</h2>
         {podeEditar && !gerando && (

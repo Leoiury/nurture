@@ -164,7 +164,23 @@ export function PainelAtendimento({ id, aoFechar, aoEditar, mostrarLinkDoPacient
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <h2 className="truncate text-lg font-semibold">{a ? (p?.nome ?? "Sem paciente") : erroCarga ? "Erro" : "Carregando…"}</h2>
+            <h2 className="truncate text-lg font-semibold">
+              {/* O nome leva à página do paciente (fora dela). */}
+              {a && p && mostrarLinkDoPaciente ? (
+                <Link href={`/pacientes/${p.id}`} title="Abrir a página do paciente" className="group inline-flex max-w-full items-center gap-1.5 hover:text-accent">
+                  <span className="truncate">{p.nome}</span>
+                  <span aria-hidden className="text-base text-muted transition group-hover:translate-x-0.5 group-hover:text-accent">
+                    →
+                  </span>
+                </Link>
+              ) : a ? (
+                (p?.nome ?? "Sem paciente")
+              ) : erroCarga ? (
+                "Erro"
+              ) : (
+                "Carregando…"
+              )}
+            </h2>
             {a && (
               <p className="text-sm text-muted first-letter:uppercase">
                 {dataHora.format(new Date(a.inicio))} – {hora.format(new Date(a.fim))}

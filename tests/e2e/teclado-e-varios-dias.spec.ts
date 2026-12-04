@@ -136,9 +136,15 @@ test("pelo teclado: seleciona o horário, cola a série copiada, marca com N e a
   await page.keyboard.press("Escape");
   await expect(painelNovo(page)).toHaveCount(0);
 
-  // Enter sobre o card original abre os detalhes.
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  // Sobre um card, a seleção é o card inteiro (o colado, 09:15–10:00): uma seta passa por ele.
+  await expect(page.locator("[data-cursor-no-card]")).toHaveCount(1);
+  await page.keyboard.press("ArrowDown");
   await expect(cursor).toHaveAttribute("data-cursor", `${dia}|${prof!.id}|10:00`);
+  const moldura = (await cursor.boundingBox())!;
+  const original = (await card.boundingBox())!;
+  expect(Math.abs(moldura.height - original.height)).toBeLessThan(8);
+
+  // Enter sobre o card original abre os detalhes.
   await page.keyboard.press("Enter");
   await expect(painelDetalhes(page)).toContainText(paciente!.nome);
 });
