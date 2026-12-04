@@ -1,6 +1,11 @@
 import Image from "next/image";
+import iconeEngrenagem from "../../public/marca/icone-engrenagem.png";
+import iconeFlor from "../../public/marca/icone-flor.png";
+import iconeFone from "../../public/marca/icone-fone.png";
+import iconeTablet from "../../public/marca/icone-tablet.png";
 import logoHorizontal from "../../public/marca/logo-horizontal.png";
 import logoVertical from "../../public/marca/logo-vertical.png";
+import personagens from "../../public/marca/personagens.png";
 
 // Identidade visual da Nurture: logo (imagens em public/marca, tiradas de referencias/)
 // e o fundo com o padrão de ícones da marca, nas telas de entrada.
@@ -26,5 +31,24 @@ export function TelaDaMarca({ children }: { children: React.ReactNode }) {
       />
       <div className="relative w-full max-w-sm rounded-3xl bg-surface p-8 shadow-lg ring-1 ring-black/5">{children}</div>
     </main>
+  );
+}
+
+const ILUSTRACOES = {
+  personagens: { imagem: personagens, altura: "h-16" },
+  flor: { imagem: iconeFlor, altura: "h-14" },
+  fone: { imagem: iconeFone, altura: "h-12" },
+  tablet: { imagem: iconeTablet, altura: "h-11" },
+  engrenagem: { imagem: iconeEngrenagem, altura: "h-12" },
+} as const;
+
+/** Lista ou painel sem nada para mostrar: um ícone da marca e a mensagem. */
+export function EstadoVazio({ ilustracao, children }: { ilustracao: keyof typeof ILUSTRACOES; children: React.ReactNode }) {
+  const { imagem, altura } = ILUSTRACOES[ilustracao];
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">
+      <Image src={imagem} alt="" aria-hidden className={`${altura} w-auto`} />
+      <p>{children}</p>
+    </div>
   );
 }

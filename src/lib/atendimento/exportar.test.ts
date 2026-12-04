@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import { Packer } from "docx";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import type { ConteudoDoRegistro, Documento } from "./conteudo";
-import { nomeDoArquivo, paraHtml, paraPdf, paraTexto, secoesDoRegistro, type DadosDoDocumento, type Secao } from "./exportar";
+import { TIMBRADO, nomeDoArquivo, paraHtml, paraPdf, paraTexto, secoesDoRegistro, type DadosDoDocumento, type Secao } from "./exportar";
 import { paraWord } from "./exportar-word";
 
 const dados: DadosDoDocumento = { paciente: "Maria <Souza>", quando: "7 de dezembro às 09:00", data: "2026-12-07", profissional: "Dra. Ana" };
@@ -115,6 +116,34 @@ describe("paraPdf", () => {
     expect(definicao).toContain("Maria <Souza>");
     expect(definicao).toContain("Dra. Ana");
     expect(definicao).toContain("Sem texto.");
+  });
+});
+
+describe("timbrado", () => {
+  const png = (parte: "cabecalho" | "rodape") => new Uint8Array(readFileSync(`public${TIMBRADO[parte].arquivo}`));
+
+  it("no PDF, as faixas vão no cabeçalho e no rodapé de cada página, com o texto entre elas", () => {
+    const definicao = paraPdf(dados, secoes, { cabecalho: "data:image/png;base64,AAA", rodape: "data:image/png;base64,BBB" });
+    expect(definicao.images).toEqual({ cabecalho: "data:image/png;base64,AAA", rodape: "data:image/png;base64,BBB" });
+    expect(definicao.header).toMatchObject({ image: "cabecalho" });
+    const rodape = JSON.stringify((definicao.footer as (p: number, t: number) => unknown)(2, 3));
+    expect(rodape).toContain('"image":"rodape"');
+    expect(rodape).toContain("2 de 3");
+    expect((definicao.pageMargins as number[])[1]).toBeGreaterThan(120);
+  });
+
+  it("sem as imagens, o PDF sai sem timbrado", () => {
+    const definicao = paraPdf(dados, secoes);
+    expect(definicao.images).toBeUndefined();
+    expect(definicao.header).toBeUndefined();
+  });
+
+  it("no Word, as faixas ficam atrás do texto, presas à página", async () => {
+    const zip = await JSZip.loadAsync(await Packer.toBuffer(paraWord(dados, secoes, { cabecalho: png("cabecalho"), rodape: png("rodape") })));
+    expect(Object.keys(zip.files).filter((f) => f.startsWith("word/media/"))).toHaveLength(2);
+    const cabecalho = await zip.file(/word\/header\d*\.xml/)[0].async("string");
+    expect(cabecalho).toContain('behindDoc="1"');
+    expect(cabecalho).toContain('relativeFrom="page"');
   });
 });
 

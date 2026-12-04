@@ -10,6 +10,7 @@ import { FUSO } from "@/lib/agenda/tempo";
 import { PainelNovoAtendimento } from "../agenda/painel-novo-atendimento";
 import { marcarComoLidas, resolverConflito } from "./actions";
 import type { Aviso, Conflito, Pendencia } from "./dados";
+import { EstadoVazio } from "@/app/marca";
 
 const dataHora = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const dataCurta = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric" });
@@ -50,7 +51,7 @@ export function ListaDeNotificacoes({ pendencias, avisos, conflitos, profissiona
   }
 
   if (pendencias.length === 0 && avisos.length === 0 && conflitos.length === 0) {
-    return <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhuma notificação.</p>;
+    return <EstadoVazio ilustracao="personagens">Nenhuma notificação.</EstadoVazio>;
   }
 
   return (

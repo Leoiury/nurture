@@ -21,6 +21,7 @@ import type { BaixaDoMes, QuitacaoARevisar } from "@/lib/financeiro/dados";
 import { dataCurta, moeda } from "../comum";
 import { desvincularQuitacao, excluirBaixa, excluirPagamento } from "../actions";
 import { RegistrarPagamento, type Origem } from "./registrar-pagamento";
+import { EstadoVazio } from "@/app/marca";
 
 export type Aba = "registrados" | "nao-pagos" | "baixas" | "revisar";
 
@@ -126,7 +127,7 @@ export function Pagamentos({
             </label>
           </div>
           {porPaciente.length === 0 ? (
-            <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhum atendimento em aberto.</p>
+            <EstadoVazio ilustracao="tablet">Nenhum atendimento em aberto.</EstadoVazio>
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-surface shadow-sm ring-1 ring-black/5">
               {porPaciente.map((g) => (
@@ -179,7 +180,7 @@ function ListaDePagamentos({ pagamentos }: { pagamentos: PagamentoFinanceiro[] }
   }
 
   if (pagamentos.length === 0)
-    return <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhum pagamento registrado no mês.</p>;
+    return <EstadoVazio ilustracao="tablet">Nenhum pagamento registrado no mês.</EstadoVazio>;
   return (
     <>
       {erro && (
@@ -247,9 +248,9 @@ function ListaDeBaixas({ baixas }: { baixas: BaixaDoMes[] }) {
   const { executar, alerta } = useExecutar();
   if (baixas.length === 0)
     return (
-      <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">
+      <EstadoVazio ilustracao="tablet">
         Nenhuma baixa no mês. Para dar baixa, selecione os atendimentos na lista.
-      </p>
+      </EstadoVazio>
     );
   return (
     <>
@@ -296,7 +297,7 @@ const MOTIVO_DA_REVISAO: Record<QuitacaoARevisar["motivo"], string> = {
 
 function ARevisar({ itens }: { itens: QuitacaoARevisar[] }) {
   const { executar, alerta } = useExecutar();
-  if (itens.length === 0) return <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nada a revisar.</p>;
+  if (itens.length === 0) return <EstadoVazio ilustracao="tablet">Nada a revisar.</EstadoVazio>;
   return (
     <>
       <p className="px-1 text-sm text-muted">

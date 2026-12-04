@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PALETA_PLANOS } from "@/lib/agenda/cores";
+import { GRUPOS_DA_PALETA, PALETA_PLANOS } from "@/lib/agenda/cores";
 import { AREAS, lerValor, type Area } from "@/lib/agenda/valores";
 import { definirExigeGuia, excluirPlano, salvarPlano } from "./actions";
 
@@ -177,23 +177,30 @@ function PainelDoPlano({ plano, aoFechar, aoReajustar }: { plano: PlanoDaLista |
 
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-1.5 text-xs font-semibold tracking-wide text-muted uppercase">Cor</legend>
-              <div className="grid grid-cols-7 gap-2" role="radiogroup" aria-label="Cor do plano">
-                {PALETA_PLANOS.map((c) => {
-                  const escolhida = c.hex.toLowerCase() === cor.toLowerCase();
-                  return (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      role="radio"
-                      aria-checked={escolhida}
-                      aria-label={c.nome}
-                      title={c.nome}
-                      onClick={() => setCor(c.hex)}
-                      className={`aspect-square rounded-lg ring-offset-2 transition ${escolhida ? "ring-2 ring-foreground" : "ring-1 ring-black/10 hover:scale-105"}`}
-                      style={{ background: c.hex }}
-                    />
-                  );
-                })}
+              <div className="flex flex-col gap-2" role="radiogroup" aria-label="Cor do plano">
+                {GRUPOS_DA_PALETA.map((grupo) => (
+                  <div key={grupo.titulo ?? "gerais"} className="flex flex-col gap-1.5">
+                    {grupo.titulo && <p className="mt-1 text-xs text-muted">{grupo.titulo}</p>}
+                    <div className="grid grid-cols-7 gap-2">
+                      {grupo.cores.map((c) => {
+                        const escolhida = c.hex.toLowerCase() === cor.toLowerCase();
+                        return (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            role="radio"
+                            aria-checked={escolhida}
+                            aria-label={c.nome}
+                            title={c.nome}
+                            onClick={() => setCor(c.hex)}
+                            className={`aspect-square rounded-lg ring-offset-2 transition ${escolhida ? "ring-2 ring-foreground" : "ring-1 ring-black/10 hover:scale-105"}`}
+                            style={{ background: c.hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
               {/* Como o card fica na agenda. */}
               <div

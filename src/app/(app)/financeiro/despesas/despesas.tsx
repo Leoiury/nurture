@@ -11,6 +11,7 @@ import { lerValor } from "@/lib/agenda/valores";
 import type { DespesaFinanceira, DespesaRecorrente } from "@/lib/financeiro/calculos";
 import { alterarRecorrente, excluirDespesa, marcarDespesaPaga, salvarDespesa } from "../actions";
 import { dataCurta, entrada, moeda } from "../comum";
+import { EstadoVazio } from "@/app/marca";
 
 type Filtro = "todas" | "em-aberto" | "pagas";
 
@@ -86,7 +87,7 @@ export function Despesas({
       )}
 
       {visiveis.length === 0 ? (
-        <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhuma despesa.</p>
+        <EstadoVazio ilustracao="tablet">Nenhuma despesa.</EstadoVazio>
       ) : (
         <ul aria-label="Despesas" className="divide-y divide-border overflow-hidden rounded-2xl bg-surface shadow-sm ring-1 ring-black/5">
           {visiveis.map((d) =>

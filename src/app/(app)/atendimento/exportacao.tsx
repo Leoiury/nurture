@@ -4,27 +4,71 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ConteudoDoRegistro } from "@/lib/atendimento/conteudo";
-import { TITULO_DO_DOCUMENTO, nomeDoArquivo, paraHtml, paraPdf, paraTexto, secoesDoRegistro, type DadosDoDocumento } from "@/lib/atendimento/exportar";
+import {
+  COR_DO_TITULO,
+  MARGENS_DO_TIMBRADO_MM,
+  TIMBRADO,
+  TITULO_DO_DOCUMENTO,
+  nomeDoArquivo,
+  paraHtml,
+  paraPdf,
+  paraTexto,
+  secoesDoRegistro,
+  type DadosDoDocumento,
+  type Timbrado,
+} from "@/lib/atendimento/exportar";
 import { ITEM_DO_MENU, MenuSuspenso } from "./menu-suspenso";
 import { pastaLiberada, salvarArquivo } from "./pasta-de-arquivos";
 
 type Formato = "pdf" | "docx";
 
+/** As duas faixas do timbrado, baixadas do próprio sistema. */
+async function carregarTimbrado(): Promise<Timbrado<Blob>> {
+  const baixar = async (arquivo: string) => {
+    const resposta = await fetch(arquivo);
+    if (!resposta.ok) throw new Error(`Timbrado: ${arquivo}`);
+    return resposta.blob();
+  };
+  const [cabecalho, rodape] = await Promise.all([baixar(TIMBRADO.cabecalho.arquivo), baixar(TIMBRADO.rodape.arquivo)]);
+  return { cabecalho, rodape };
+}
+
+const emDataUrl = (b: Blob) =>
+  new Promise<string>((ok, falha) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(leitor.result as string);
+    leitor.onerror = () => falha(leitor.error);
+    leitor.readAsDataURL(b);
+  });
+
 async function gerarPdf(d: DadosDoDocumento, c: ConteudoDoRegistro): Promise<Blob> {
   // Bibliotecas pesadas: só carregam quando alguém exporta.
-  const [{ default: pdfMake }, { default: fontes }] = await Promise.all([import("pdfmake/build/pdfmake"), import("pdfmake/build/vfs_fonts")]);
+  const [{ default: pdfMake }, { default: fontes }, t] = await Promise.all([import("pdfmake/build/pdfmake"), import("pdfmake/build/vfs_fonts"), carregarTimbrado()]);
   pdfMake.addVirtualFileSystem(fontes);
-  return pdfMake.createPdf(paraPdf(d, secoesDoRegistro(c))).getBlob();
+  const timbrado = { cabecalho: await emDataUrl(t.cabecalho), rodape: await emDataUrl(t.rodape) };
+  return pdfMake.createPdf(paraPdf(d, secoesDoRegistro(c), timbrado)).getBlob();
 }
 
 async function gerarWord(d: DadosDoDocumento, c: ConteudoDoRegistro): Promise<Blob> {
-  const [{ Packer }, { paraWord }] = await Promise.all([import("docx"), import("@/lib/atendimento/exportar-word")]);
-  return Packer.toBlob(paraWord(d, secoesDoRegistro(c)));
+  const [{ Packer }, { paraWord }, t] = await Promise.all([import("docx"), import("@/lib/atendimento/exportar-word"), carregarTimbrado()]);
+  const timbrado = { cabecalho: new Uint8Array(await t.cabecalho.arrayBuffer()), rodape: new Uint8Array(await t.rodape.arrayBuffer()) };
+  return Packer.toBlob(paraWord(d, secoesDoRegistro(c), timbrado));
 }
 
+// Impressão em papel timbrado: as faixas ficam fixas (repetem em cada página) e o
+// cabeçalho e o rodapé vazios da tabela reservam o espaço delas em todas as páginas.
+const M = MARGENS_DO_TIMBRADO_MM;
 const ESTILO_DE_IMPRESSAO = `
+  @page { size: A4; margin: 0; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; line-height: 1.35; color: #111; margin: 0; }
-  h1 { font-size: 18pt; margin: 0 0 8pt; }
+  .timbrado { position: fixed; left: 0; width: 210mm; }
+  .timbrado.cabecalho { top: 0; }
+  .timbrado.rodape { bottom: 0; }
+  table.pagina { width: 100%; border-collapse: collapse; }
+  table.pagina td { padding: 0 ${M.lados}mm; vertical-align: top; }
+  .reserva-topo { height: ${M.topo}mm; }
+  .reserva-base { height: ${M.base}mm; }
+  h1 { font-size: 18pt; margin: 0 0 8pt; color: ${COR_DO_TITULO}; }
   h2 { font-size: 13pt; margin: 14pt 0 4pt; break-after: avoid; }
   p { margin: 0 0 4pt; }
   hr { border: 0; border-top: 1px solid #9ca3af; margin: 8pt 0; }
@@ -38,7 +82,9 @@ function imprimir(d: DadosDoDocumento, c: ConteudoDoRegistro) {
   quadro.setAttribute("data-impressao", "");
   quadro.setAttribute("aria-hidden", "true");
   quadro.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
-  quadro.srcdoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${TITULO_DO_DOCUMENTO}</title><style>${ESTILO_DE_IMPRESSAO}</style></head><body>${paraHtml(d, secoesDoRegistro(c))}</body></html>`;
+  const imagem = (parte: "cabecalho" | "rodape") => `<img class="timbrado ${parte}" src="${location.origin}${TIMBRADO[parte].arquivo}" alt="">`;
+  const pagina = `<table class="pagina"><thead><tr><td><div class="reserva-topo"></div></td></tr></thead><tbody><tr><td>${paraHtml(d, secoesDoRegistro(c))}</td></tr></tbody><tfoot><tr><td><div class="reserva-base"></div></td></tr></tfoot></table>`;
+  quadro.srcdoc = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${TITULO_DO_DOCUMENTO}</title><style>${ESTILO_DE_IMPRESSAO}</style></head><body>${imagem("cabecalho")}${imagem("rodape")}${pagina}</body></html>`;
   quadro.onload = () => {
     quadro.contentWindow?.focus();
     quadro.contentWindow?.print();

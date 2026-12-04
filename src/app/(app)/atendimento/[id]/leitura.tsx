@@ -11,6 +11,7 @@ import { LARGURA_COM_FOLHA, TextoDoRegistro } from "../editor-de-texto";
 import { AcoesDeExportacao } from "../exportacao";
 import { BotaoDeArquivos } from "../../arquivos/botao-de-arquivos";
 import type { ArquivoDoPaciente } from "../../arquivos/dados";
+import { EstadoVazio } from "@/app/marca";
 
 export type RegistroParaLer = {
   profissionalId: string;
@@ -89,7 +90,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
       )}
 
       <div className={`mx-auto flex w-full flex-col gap-4 px-4 py-6 sm:px-6 ${exibida?.conteudo.modelo === "relatorio" ? LARGURA_COM_FOLHA : "max-w-3xl"}`}>
-        {registros.length === 0 && <p className="rounded-3xl bg-surface p-5 text-sm text-muted shadow-sm ring-1 ring-black/5">Nenhum registro salvo neste atendimento.</p>}
+        {registros.length === 0 && <EstadoVazio ilustracao="flor">Nenhum registro salvo neste atendimento.</EstadoVazio>}
 
         {registros.length > 1 && (
           <div role="tablist" aria-label="Profissional" className="flex flex-wrap gap-1 self-start rounded-full bg-black/[0.04] p-1">
