@@ -29,7 +29,7 @@ export default async function AtendimentoPage({ params, searchParams }: PageProp
       .maybeSingle(),
     supabase
       .from("registros_atendimento")
-      .select("id, profissional_id, conteudo, versao, profissional:profissionais(nome), versoes:registros_versoes(versao, conteudo, salva_em)")
+      .select("id, profissional_id, conteudo, versao, profissional:profissionais(nome), versoes:registros_versoes(versao, conteudo, salva_em, proposta_id)")
       .eq("atendimento_id", id),
   ]);
   if (atendimento.error || registros.error) throw new Error("Não foi possível carregar o atendimento.");
@@ -46,17 +46,22 @@ export default async function AtendimentoPage({ params, searchParams }: PageProp
 
   // Escrevendo: quem atende, sem versão salva ou pedindo para editar.
   if (participa && (!meu || meu.versao === 0 || editar === "1")) {
-    const [detalhes, guia, rascunho, preferencia, modelo] = await Promise.all([
+    // "Ver como" (Desenvolvedor): escreve uma proposta, que parte da proposta pendente, se houver.
+    const verComo = !!eu?.vendoComo;
+    const [detalhes, guia, rascunho, preferencia, modelo, proposta] = await Promise.all([
       detalhesAtendimento(id),
       guiaDoAtendimento(id),
       meu ? supabase.from("registros_rascunhos").select("conteudo").eq("registro_id", meu.id).maybeSingle() : null,
       supabase.from("usuarios").select("modelo_atendimento").eq("id", eu!.id).single(),
       supabase.from("atendimento_topicos").select("id, texto").order("ordem"),
+      verComo
+        ? supabase.from("registros_propostas").select("id, conteudo").eq("atendimento_id", id).eq("profissional_id", eu!.profissionalId!).eq("situacao", "pendente").maybeSingle()
+        : null,
     ]);
-    if (rascunho?.error || preferencia.error || modelo.error) throw new Error("Não foi possível carregar o registro.");
+    if (rascunho?.error || preferencia.error || modelo.error || proposta?.error) throw new Error("Não foi possível carregar o registro.");
 
     const salvo = meu && meu.versao > 0 ? (meu.conteudo as unknown as ConteudoDoRegistro) : null;
-    const emAndamento = rascunho?.data?.conteudo as unknown as ConteudoDoRegistro | undefined;
+    const emAndamento = (proposta?.data?.conteudo ?? rascunho?.data?.conteudo) as unknown as ConteudoDoRegistro | undefined;
     const base = emAndamento ?? salvo ?? conteudoVazio(preferencia.data.modelo_atendimento as ModeloDoRegistro, modelo.data);
     // Ainda não salvo: acompanha o modelo. Depois de salvo, os tópicos não mudam mais.
     const conteudo = salvo ? base : sincronizarTopicos(base, modelo.data);
@@ -73,6 +78,7 @@ export default async function AtendimentoPage({ params, searchParams }: PageProp
         versao={meu?.versao ?? 0}
         statusAtual={a.status}
         profissional={a.profissionais.find((p) => p.profissional.id === eu?.profissionalId)?.profissional.nome ?? ""}
+        proposta={verComo ? { pendente: proposta?.data?.id ?? null } : undefined}
       />
     );
   }
@@ -84,7 +90,7 @@ export default async function AtendimentoPage({ params, searchParams }: PageProp
       profissionalId: r.profissional_id,
       profissional: r.profissional.nome,
       versaoAtual: r.versao,
-      versoes: r.versoes.map((v) => ({ versao: v.versao, conteudo: v.conteudo as unknown as ConteudoDoRegistro, salvaEm: v.salva_em })).sort((x, y) => y.versao - x.versao),
+      versoes: r.versoes.map((v) => ({ versao: v.versao, conteudo: v.conteudo as unknown as ConteudoDoRegistro, salvaEm: v.salva_em, deProposta: !!v.proposta_id })).sort((x, y) => y.versao - x.versao),
     }));
   return (
     <LeituraDosRegistros

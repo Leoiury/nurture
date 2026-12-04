@@ -9,6 +9,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { formatarCpf, idade, nivelCadastral, type NivelCadastral } from "@/lib/pacientes";
 import { PainelNovoAtendimento } from "../../agenda/painel-novo-atendimento";
 import { ITEM_DO_MENU, MenuSuspenso } from "../../atendimento/menu-suspenso";
+import { EditorDeFoto } from "../../fotos/foto-da-pessoa";
 import { atualizarPaciente, type DadosDoPaciente } from "../actions";
 import { PainelExcluirFuturos } from "./excluir-futuros";
 
@@ -29,6 +30,7 @@ type Paciente = {
   ativo: boolean;
   nivel_cadastral: NivelCadastral;
   pendencias_cadastrais: string[];
+  foto: string | null;
   plano: { nome: string; cor: string } | null;
 };
 
@@ -57,17 +59,20 @@ export function FichaDoPaciente({ paciente: p, planos, semPlano, ocultoParaMim, 
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {p.nome}
-            {!p.ativo && <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 align-middle text-xs font-normal text-muted">inativo</span>}
-            {ocultoParaMim && <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 align-middle text-xs font-normal text-muted">oculto da sua lista</span>}
-          </h1>
-          {p.data_nascimento && (
-            <p className="text-sm text-muted">
-              {idade(p.data_nascimento)} · nascido(a) em {dataBr(p.data_nascimento)}
-            </p>
-          )}
+        <div className="flex min-w-0 items-center gap-4">
+          <EditorDeFoto tipo="pacientes" id={p.id} nome={p.nome} foto={p.foto} />
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {p.nome}
+              {!p.ativo && <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 align-middle text-xs font-normal text-muted">inativo</span>}
+              {ocultoParaMim && <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 align-middle text-xs font-normal text-muted">oculto da sua lista</span>}
+            </h1>
+            {p.data_nascimento && (
+              <p className="text-sm text-muted">
+                {idade(p.data_nascimento)} · nascido(a) em {dataBr(p.data_nascimento)}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setMarcando(true)} className="rounded-full bg-black/[0.04] px-4 py-2 text-sm font-medium hover:bg-black/[0.07]">

@@ -7,7 +7,7 @@ import { formatarDuracao } from "@/lib/agenda/ocupacao";
 import { FUSO, hoje, inicioDaSemana, inicioDoDiaISO, inicioDoMes, somarDias } from "@/lib/agenda/tempo";
 import { identificacaoDoLogin } from "@/lib/auth/nome-de-usuario";
 import type { TipoDeLink } from "@/lib/auth/mensagem-do-link";
-import { ehAdm, ehGestao } from "@/lib/auth/usuario";
+import { ehAdm, ehGestao, usuarioAtual } from "@/lib/auth/usuario";
 import { atendimentosForaDaEscala } from "../actions";
 import { EscalasTemporarias } from "./escalas-temporarias";
 import { createClient } from "@/lib/supabase/server";
@@ -46,7 +46,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
         ? [inicioDoMes(dataHoje), somarDias(inicioDoMes(somarDias(inicioDoMes(dataHoje), 32)), -1)]
         : [inicioDaSemana(dataHoje), somarDias(inicioDaSemana(dataHoje), 6)];
   const [profissional, tipos, atendimentos, escalas, mapas] = await Promise.all([
-    supabase.from("profissionais").select("id, nome, especialidade, registro, celular, email, ativo").eq("id", id).maybeSingle(),
+    supabase.from("profissionais").select("id, nome, especialidade, registro, celular, email, ativo, foto").eq("id", id).maybeSingle(),
     supabase.from("tipos_atendimento").select("id, nome, vinculos:tipos_atendimento_profissionais(profissional_id)").eq("ativo", true).order("nome"),
     supabase
       .from(ATENDIMENTOS_SEM_VALOR)
@@ -66,7 +66,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
   if (profissional.error || tipos.error || atendimentos.error) throw new Error("Não foi possível carregar o profissional.");
   const p = profissional.data;
   if (!p) notFound();
-  const [adm, gestao] = await Promise.all([ehAdm(), ehGestao()]);
+  const [adm, gestao, eu] = await Promise.all([ehAdm(), ehGestao(), usuarioAtual()]);
   // Alterações atuais e futuras: os atendimentos marcados que ficaram fora, para revisar.
   const foraDaEscala = Object.fromEntries(
     await Promise.all(
@@ -112,7 +112,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
       <Link href="/profissionais" className="text-sm text-muted hover:text-foreground">
         ← Profissionais
       </Link>
-      <CabecalhoDoProfissional profissional={p} podeEditar={gestao} />
+      <CabecalhoDoProfissional profissional={p} podeEditar={gestao} podeTrocarFoto={gestao || eu?.profissionalId === id} />
 
       <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
         <section className="rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5" aria-label="Informações do profissional">

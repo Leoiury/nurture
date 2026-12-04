@@ -1453,6 +1453,7 @@ export type Database = {
           data_nascimento: string | null
           email: string | null
           endereco: string | null
+          foto: string | null
           id: string
           id_legado: number | null
           nivel_cadastral: Database["public"]["Enums"]["nivel_cadastral"]
@@ -1476,6 +1477,7 @@ export type Database = {
           data_nascimento?: string | null
           email?: string | null
           endereco?: string | null
+          foto?: string | null
           id?: string
           id_legado?: number | null
           nivel_cadastral?: Database["public"]["Enums"]["nivel_cadastral"]
@@ -1499,6 +1501,7 @@ export type Database = {
           data_nascimento?: string | null
           email?: string | null
           endereco?: string | null
+          foto?: string | null
           id?: string
           id_legado?: number | null
           nivel_cadastral?: Database["public"]["Enums"]["nivel_cadastral"]
@@ -1779,6 +1782,7 @@ export type Database = {
           criado_em: string
           email: string | null
           especialidade: string | null
+          foto: string | null
           id: string
           nome: string
           nome_legado: string | null
@@ -1792,6 +1796,7 @@ export type Database = {
           criado_em?: string
           email?: string | null
           especialidade?: string | null
+          foto?: string | null
           id?: string
           nome: string
           nome_legado?: string | null
@@ -1805,6 +1810,7 @@ export type Database = {
           criado_em?: string
           email?: string | null
           especialidade?: string | null
+          foto?: string | null
           id?: string
           nome?: string
           nome_legado?: string | null
@@ -1921,6 +1927,108 @@ export type Database = {
           },
         ]
       }
+      registros_propostas: {
+        Row: {
+          atendimento_id: string
+          atualizado_em: string
+          conteudo: Json
+          criado_em: string
+          decidido_em: string | null
+          decidido_por: string | null
+          finalizar: boolean
+          id: string
+          profissional_id: string
+          proposto_por: string
+          proposto_por_nome: string
+          situacao: string
+        }
+        Insert: {
+          atendimento_id: string
+          atualizado_em?: string
+          conteudo: Json
+          criado_em?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          finalizar?: boolean
+          id?: string
+          profissional_id: string
+          proposto_por?: string
+          proposto_por_nome: string
+          situacao?: string
+        }
+        Update: {
+          atendimento_id?: string
+          atualizado_em?: string
+          conteudo?: Json
+          criado_em?: string
+          decidido_em?: string | null
+          decidido_por?: string | null
+          finalizar?: boolean
+          id?: string
+          profissional_id?: string
+          proposto_por?: string
+          proposto_por_nome?: string
+          situacao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "registros_propostas_atendimento_id_fkey"
+            columns: ["atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_atendimento_id_fkey"
+            columns: ["atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_dos_controles"
+            referencedColumns: ["atendimento_id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_atendimento_id_fkey"
+            columns: ["atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_em_aberto"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_atendimento_id_fkey"
+            columns: ["atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "atendimentos_equipe"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_atendimento_id_fkey"
+            columns: ["atendimento_id"]
+            isOneToOne: false
+            referencedRelation: "guias_dos_atendimentos"
+            referencedColumns: ["atendimento_id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_decidido_por_fkey"
+            columns: ["decidido_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_profissional_id_fkey"
+            columns: ["profissional_id"]
+            isOneToOne: false
+            referencedRelation: "profissionais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "registros_propostas_proposto_por_fkey"
+            columns: ["proposto_por"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       registros_rascunhos: {
         Row: {
           atualizado_em: string
@@ -1952,6 +2060,7 @@ export type Database = {
           autor_id: string | null
           conteudo: Json
           id: number
+          proposta_id: string | null
           registro_id: string
           salva_em: string
           versao: number
@@ -1960,6 +2069,7 @@ export type Database = {
           autor_id?: string | null
           conteudo: Json
           id?: never
+          proposta_id?: string | null
           registro_id: string
           salva_em?: string
           versao: number
@@ -1968,11 +2078,19 @@ export type Database = {
           autor_id?: string | null
           conteudo?: Json
           id?: never
+          proposta_id?: string | null
           registro_id?: string
           salva_em?: string
           versao?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "registros_versoes_proposta_id_fkey"
+            columns: ["proposta_id"]
+            isOneToOne: false
+            referencedRelation: "registros_propostas"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "registros_versoes_registro_id_fkey"
             columns: ["registro_id"]
@@ -1988,6 +2106,7 @@ export type Database = {
           cpf: string | null
           criado_em: string
           email: string | null
+          foto: string | null
           id: string
           nome: string
           whatsapp: string | null
@@ -1997,6 +2116,7 @@ export type Database = {
           cpf?: string | null
           criado_em?: string
           email?: string | null
+          foto?: string | null
           id?: string
           nome: string
           whatsapp?: string | null
@@ -2006,6 +2126,7 @@ export type Database = {
           cpf?: string | null
           criado_em?: string
           email?: string | null
+          foto?: string | null
           id?: string
           nome?: string
           whatsapp?: string | null
@@ -2087,39 +2208,48 @@ export type Database = {
           atualizado_em: string
           cores_status: Json
           criado_em: string
+          desenvolvedor: boolean
           email: string
+          foto: string | null
           id: string
           modelo_atendimento: string
           nome: string
           perfil: Database["public"]["Enums"]["perfil_usuario"]
           profissional_id: string | null
           usuario: string | null
+          ver_como: string | null
         }
         Insert: {
           ativo?: boolean
           atualizado_em?: string
           cores_status?: Json
           criado_em?: string
+          desenvolvedor?: boolean
           email: string
+          foto?: string | null
           id: string
           modelo_atendimento?: string
           nome: string
           perfil?: Database["public"]["Enums"]["perfil_usuario"]
           profissional_id?: string | null
           usuario?: string | null
+          ver_como?: string | null
         }
         Update: {
           ativo?: boolean
           atualizado_em?: string
           cores_status?: Json
           criado_em?: string
+          desenvolvedor?: boolean
           email?: string
+          foto?: string | null
           id?: string
           modelo_atendimento?: string
           nome?: string
           perfil?: Database["public"]["Enums"]["perfil_usuario"]
           profissional_id?: string | null
           usuario?: string | null
+          ver_como?: string | null
         }
         Relationships: [
           {
@@ -2127,6 +2257,52 @@ export type Database = {
             columns: ["profissional_id"]
             isOneToOne: false
             referencedRelation: "profissionais"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usuarios_ver_como_fkey"
+            columns: ["ver_como"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ver_como_sessoes: {
+        Row: {
+          desenvolvedor_id: string
+          fim: string | null
+          id: number
+          inicio: string
+          usuario_id: string
+        }
+        Insert: {
+          desenvolvedor_id: string
+          fim?: string | null
+          id?: never
+          inicio?: string
+          usuario_id: string
+        }
+        Update: {
+          desenvolvedor_id?: string
+          fim?: string | null
+          id?: never
+          inicio?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ver_como_sessoes_desenvolvedor_id_fkey"
+            columns: ["desenvolvedor_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ver_como_sessoes_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "usuarios"
             referencedColumns: ["id"]
           },
         ]
@@ -2536,6 +2712,10 @@ export type Database = {
         }
         Returns: number
       }
+      decidir_proposta: {
+        Args: { p_aprovar: boolean; p_id: string }
+        Returns: number
+      }
       definir_cores_status: { Args: { p_cores: Json }; Returns: undefined }
       definir_escala: {
         Args: { p_intervalos: Json; p_profissional: string }
@@ -2545,15 +2725,21 @@ export type Database = {
         Args: { p_exige: boolean; p_plano: string }
         Returns: undefined
       }
+      definir_foto: {
+        Args: { p_caminho: string; p_id: string; p_tipo: string }
+        Returns: undefined
+      }
       definir_modelo_atendimento: {
         Args: { p_modelo: string }
         Returns: undefined
       }
+      definir_ver_como: { Args: { p_usuario: string }; Returns: undefined }
       descartar_rascunho_anamnese: {
         Args: { p_id: string }
         Returns: undefined
       }
       desfazer_colagem: { Args: { p_ids: string[] }; Returns: number }
+      desfazer_proposta: { Args: { p_id: string }; Returns: undefined }
       desmarcar_atendimentos: {
         Args: {
           p_alcance: Database["public"]["Enums"]["alcance_serie"]
@@ -2774,6 +2960,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      propor_registro: {
+        Args: { p_atendimento: string; p_conteudo: Json; p_finalizar: boolean }
+        Returns: string
+      }
       reajustar_plano: {
         Args: { p_antigos: Json; p_plano: string }
         Returns: number
@@ -2836,10 +3026,12 @@ export type Database = {
           valor: number
         }[]
       }
+      usuario_efetivo: { Args: never; Returns: string }
       valor_do_plano: {
         Args: { p_area: string; p_plano: string }
         Returns: number
       }
+      vendo_como: { Args: never; Returns: boolean }
     }
     Enums: {
       alcance_serie:

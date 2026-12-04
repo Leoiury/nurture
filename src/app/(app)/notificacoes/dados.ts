@@ -1,4 +1,6 @@
 import "server-only";
+import { ATENDIMENTOS_SEM_VALOR } from "@/lib/agenda/sem-valor";
+import { usuarioAtual } from "@/lib/auth/usuario";
 import { createClient } from "@/lib/supabase/server";
 
 // Notificações: avisos (o que aconteceu, para a recepção e o ADM: exclusões feitas por
@@ -135,13 +137,60 @@ async function carregarConflitos(): Promise<Conflito[]> {
   }));
 }
 
-export async function carregarNotificacoes() {
-  const [pendencias, avisos, conflitos] = await Promise.all([carregarPendencias(), carregarAvisos(), carregarConflitos()]);
-  return { pendencias, avisos, conflitos };
+/** Proposta de registro feita no "ver como" (Desenvolvedor), ainda sem decisão. */
+export type Proposta = {
+  id: string;
+  atendimentoId: string;
+  inicio: string | null;
+  paciente: { id: string; nome: string } | null;
+  profissional: string;
+  propostoPor: string;
+  atualizadaEm: string;
+};
+
+/** Pendentes: as que o profissional decide e as que o próprio Desenvolvedor fez. */
+export async function carregarPropostas(): Promise<{ paraDecidir: Proposta[]; minhas: Proposta[] }> {
+  const eu = await usuarioAtual();
+  if (!eu) return { paraDecidir: [], minhas: [] };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("registros_propostas")
+    .select("id, atendimento_id, profissional_id, proposto_por, proposto_por_nome, atualizado_em, profissional:profissionais(nome)")
+    .eq("situacao", "pendente")
+    .order("atualizado_em", { ascending: false });
+  if (error) throw new Error("Não foi possível carregar as notificações.");
+  if (data.length === 0) return { paraDecidir: [], minhas: [] };
+  const { data: atendimentos } = await supabase
+    .from(ATENDIMENTOS_SEM_VALOR)
+    .select("id, inicio, paciente:pacientes(id, nome)")
+    .in("id", [...new Set(data.map((p) => p.atendimento_id))]);
+  const porId = new Map((atendimentos ?? []).map((a) => [a.id, a]));
+  const quemLogou = eu.vendoComo?.id ?? eu.id;
+  const montar = (p: (typeof data)[number]): Proposta => ({
+    id: p.id,
+    atendimentoId: p.atendimento_id,
+    inicio: porId.get(p.atendimento_id)?.inicio ?? null,
+    paciente: porId.get(p.atendimento_id)?.paciente ?? null,
+    profissional: p.profissional.nome,
+    propostoPor: p.proposto_por_nome,
+    atualizadaEm: p.atualizado_em,
+  });
+  return {
+    paraDecidir: data.filter((p) => p.profissional_id === eu.profissionalId && p.proposto_por !== quemLogou).map(montar),
+    minhas: data.filter((p) => p.proposto_por === quemLogou).map(montar),
+  };
 }
 
-/** Para a contagem no menu (pendências, conflitos e avisos não lidos) e o pedido de ajuda. */
+export async function carregarNotificacoes() {
+  const [pendencias, avisos, conflitos, propostas] = await Promise.all([carregarPendencias(), carregarAvisos(), carregarConflitos(), carregarPropostas()]);
+  return { pendencias, avisos, conflitos, propostas };
+}
+
+/** Para a contagem no menu (pendências, conflitos, avisos não lidos e propostas a decidir) e o pedido de ajuda. */
 export async function contarNotificacoes(): Promise<{ total: number; conflitos: number }> {
-  const { pendencias, avisos, conflitos } = await carregarNotificacoes();
-  return { total: pendencias.length + conflitos.length + avisos.filter((a) => !a.lida).length, conflitos: conflitos.length };
+  const { pendencias, avisos, conflitos, propostas } = await carregarNotificacoes();
+  return {
+    total: pendencias.length + conflitos.length + avisos.filter((a) => !a.lida).length + propostas.paraDecidir.length,
+    conflitos: conflitos.length,
+  };
 }

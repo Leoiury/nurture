@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { coresDoStatus } from "@/lib/agenda/cores";
 import { usuarioAtual } from "@/lib/auth/usuario";
 import { createClient } from "@/lib/supabase/server";
+import { EditorDeFoto } from "../fotos/foto-da-pessoa";
 import { CoresDoCalendario } from "./cores-do-calendario";
 import { PastaDeExportacao } from "./pasta-de-exportacao";
 import { TrocarSenha } from "./trocar-senha";
@@ -14,12 +15,22 @@ export default async function ContaPage() {
   const u = await usuarioAtual();
   if (!u) redirect("/login");
   const supabase = await createClient();
-  const profissional = u.profissionalId ? (await supabase.from("profissionais").select("nome").eq("id", u.profissionalId).maybeSingle()).data : null;
+  const [{ data: eu }, profissional] = await Promise.all([
+    supabase.from("usuarios").select("foto").eq("id", u.id).maybeSingle(),
+    u.profissionalId ? supabase.from("profissionais").select("nome, foto").eq("id", u.profissionalId).maybeSingle().then((r) => r.data) : null,
+  ]);
+  // Quem é profissional usa a foto do cadastro de profissional (a mesma que a equipe vê).
+  const foto = u.profissionalId
+    ? { tipo: "profissionais" as const, id: u.profissionalId, caminho: profissional?.foto ?? null }
+    : { tipo: "usuarios" as const, id: u.id, caminho: eu?.foto ?? null };
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6 sm:px-6">
       <h1 className="text-2xl font-semibold tracking-tight">Minha conta</h1>
       <section aria-label="Dados da conta" className="rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">
+        <div className="mb-4">
+          <EditorDeFoto tipo={foto.tipo} id={foto.id} nome={u.nome} foto={foto.caminho} />
+        </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <dt className="text-muted">Nome</dt>
           <dd>{u.nome}</dd>

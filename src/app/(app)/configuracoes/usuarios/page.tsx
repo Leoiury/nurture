@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Usuários · Nurture" };
 export default async function UsuariosPage() {
   const supabase = await createClient();
   const [usuarios, profissionais, eu, convites] = await Promise.all([
-    supabase.from("usuarios").select("id, nome, email, usuario, perfil, ativo, profissional_id").order("ativo", { ascending: false }).order("nome"),
+    supabase.from("usuarios").select("id, nome, email, usuario, perfil, ativo, profissional_id, foto, profissional:profissionais(foto)").order("ativo", { ascending: false }).order("nome"),
     supabase.from("profissionais").select("id, nome").eq("ativo", true).order("nome"),
     usuarioAtual(),
     supabase.from("convites").select("id, profissional_id, expira_em").is("usado_em", null).is("revogado_em", null).gt("expira_em", new Date().toISOString()),
@@ -35,7 +35,22 @@ export default async function UsuariosPage() {
     ativo: u.ativo,
     profissionalId: u.profissional_id,
     ultimoAcesso: ultimoAcesso.get(u.id) ?? null,
+    // Quem é profissional aparece com a foto do cadastro de profissional.
+    foto: u.profissional_id ? { tipo: "profissionais", id: u.profissional_id, caminho: u.profissional?.foto ?? null } : { tipo: "usuarios", id: u.id, caminho: u.foto },
   }));
+
+  // Uso do "ver como" (perfil Desenvolvedor): a direção consulta aqui.
+  const sessoes =
+    eu?.perfil === "adm"
+      ? ((
+          await supabase
+            .from("ver_como_sessoes")
+            .select("id, inicio, fim, desenvolvedor:usuarios!desenvolvedor_id(nome), usuario:usuarios!usuario_id(nome)")
+            .order("inicio", { ascending: false })
+            .limit(30)
+        ).data ?? [])
+      : [];
+  const quando = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
   const comLogin = new Set(usuarios.data.filter((u) => u.ativo).map((u) => u.profissional_id));
   const semLogin: ProfissionalSemLogin[] = profissionais.data
@@ -54,6 +69,24 @@ export default async function UsuariosPage() {
       </p>
       <Convites profissionais={semLogin} />
       <ListaDeUsuarios usuarios={lista} profissionais={profissionais.data} euId={eu?.id ?? ""} podeAdm={eu?.perfil === "adm"} />
+      {sessoes.length > 0 && (
+        <section aria-label="Uso do ver como" className="flex flex-col gap-2 rounded-2xl bg-surface p-4 text-sm ring-1 ring-black/5">
+          <h2 className="font-semibold">Uso do “ver como”</h2>
+          <p className="text-xs text-muted">Quando o Desenvolvedor viu o sistema como outro usuário (só leitura). As 30 mais recentes.</p>
+          <ul className="flex flex-col gap-1">
+            {sessoes.map((s) => (
+              <li key={s.id} className="flex flex-wrap justify-between gap-2">
+                <span>
+                  {s.desenvolvedor.nome} como <strong className="font-medium">{s.usuario.nome}</strong>
+                </span>
+                <span className="text-muted tabular-nums">
+                  {quando.format(new Date(s.inicio))} – {s.fim ? quando.format(new Date(s.fim)) : "agora"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

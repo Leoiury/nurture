@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { novoToken } from "@/lib/auth/convite";
 import type { TipoDeLink } from "@/lib/auth/mensagem-do-link";
-import { usuarioAtual, type Perfil } from "@/lib/auth/usuario";
+import { RECUSA_DO_VER_COMO, usuarioAtual, type Perfil } from "@/lib/auth/usuario";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Falha = { ok: false; erro: string };
@@ -32,6 +32,7 @@ const BLOQUEIO = "876000h";
  */
 async function recusa(opcoes: { perfilNovo?: Perfil | null; alvoId?: string | null } = {}): Promise<string | null> {
   const eu = await usuarioAtual();
+  if (eu?.vendoComo) return RECUSA_DO_VER_COMO;
   if (!eu?.ativo || (eu.perfil !== "adm" && eu.perfil !== "limitado")) return "Apenas a recepção e os administradores cuidam dos usuários.";
   if (eu.perfil === "adm") return null;
   if (opcoes.perfilNovo === "adm") return "Só um administrador cria ou promove administradores.";

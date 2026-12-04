@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { FotoDaPessoa } from "../fotos/foto-da-pessoa";
 import { PainelDoProfissional, type ProfissionalEditavel } from "./painel-do-profissional";
 
-export type ProfissionalDaLista = ProfissionalEditavel;
+export type ProfissionalDaLista = ProfissionalEditavel & { foto: string | null };
 
 export function ListaDeProfissionais({ profissionais, podeEditar }: { profissionais: ProfissionalDaLista[]; podeEditar: boolean }) {
   const [criando, setCriando] = useState(false);
@@ -34,9 +35,7 @@ export function ListaDeProfissionais({ profissionais, podeEditar }: { profission
         {visiveis.map((p) => (
           <li key={p.id}>
             <Link href={`/profissionais/${p.id}`} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-background">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent" aria-hidden>
-                {p.nome.charAt(0)}
-              </span>
+              <FotoDaPessoa tipo="profissionais" id={p.id} nome={p.nome} foto={p.foto} tamanho="p" />
               <span className="min-w-0 flex-1">
                 <span className={`block truncate font-medium ${p.ativo ? "" : "text-muted"}`}>
                   {p.nome}
