@@ -1,16 +1,22 @@
 @import "tailwindcss";
 
+/* Identidade visual da Nurture (referencias/paleta.jpeg). A paleta da marca é clara
+   (tons suaves); para texto e botões usamos tons escuros tirados dela: o roxo do ícone do
+   tablet no destaque e um tinteiro puxado para o roxo no texto. */
 :root {
-  --background: #f6f6f3;
+  --background: #faf6ee;
   --surface: #ffffff;
-  --foreground: #1f2421;
-  --muted: #6b716d;
-  --border: #e3e4df;
+  --foreground: #2e2a3d;
+  --muted: #6b6779;
+  --border: #ebe4d3;
   --grid-hour: rgba(0, 0, 0, 0.11);
   --grid-half-hour: rgba(0, 0, 0, 0.05);
   --grid-quarter-hour: rgba(0, 0, 0, 0.025);
-  --accent: #2f6f6a;
-  --accent-soft: #e3efed;
+  --accent: #4f4489;
+  --accent-soft: #efedf7;
+  /* Laranja do logo: decorativo; o forte serve para texto (contraste 4,5 no branco). */
+  --marca-laranja: #f7a57a;
+  --marca-laranja-forte: #c0582a;
   --danger: #b4443c;
 }
 
@@ -23,13 +29,33 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
+  --color-marca-laranja: var(--marca-laranja);
+  --color-marca-laranja-forte: var(--marca-laranja-forte);
+  /* Paleta da marca, para ilustrações, selos e fundos suaves. */
+  --color-marca-verde: #b7baa5;
+  --color-marca-creme: #ede4cd;
+  --color-marca-amarelo: #f9d599;
+  --color-marca-rosa: #f9c3c0;
+  --color-marca-azul: #b1d4e0;
+  --color-marca-lilas: #b2b4d1;
+  --font-sans: var(--font-outfit);
+  --font-manuscrita: var(--font-borel);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* Faixa fina com as cores da paleta da marca, na base do cabeçalho. */
+.faixa-da-marca::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: linear-gradient(90deg, #b7baa5, #f9d599, #f7a57a, #f9c3c0, #b1d4e0, #b2b4d1);
+  pointer-events: none;
 }
 
 /* Modo foco da agenda: esconde o cabeçalho do app e a barra da agenda para ganhar

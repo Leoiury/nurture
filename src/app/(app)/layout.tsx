@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { sair } from "@/lib/auth/actions";
 import { usuarioAtual } from "@/lib/auth/usuario";
+import { LogoHorizontal } from "../marca";
 import { AjudaAgendaAntiga } from "./ajuda-agenda-antiga";
 import { NavPrincipal } from "./nav-principal";
 import { contarNotificacoes } from "./notificacoes/dados";
@@ -29,11 +30,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     // Altura fixa da janela: as páginas ocupam o espaço restante (a agenda se ajusta a ele).
     <div className="flex h-dvh flex-col">
-      <header data-cabecalho-app className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-2 sm:gap-4 sm:px-6">
+      <header data-cabecalho-app className="faixa-da-marca relative flex shrink-0 items-center justify-between gap-3 bg-surface px-4 py-2 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-6">
           {/* No celular, o nome some para o menu caber ("Agenda" leva ao mesmo lugar). */}
-          <Link href="/agenda" className="hidden text-lg font-semibold tracking-tight sm:inline">
-            Nurture
+          <Link href="/agenda" className="hidden shrink-0 sm:inline">
+            <LogoHorizontal className="h-10 w-auto" />
           </Link>
           <NavPrincipal perfil={usuario.perfil} pendentes={contagem.total} />
         </div>
