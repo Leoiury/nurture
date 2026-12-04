@@ -18,7 +18,7 @@ import {
 } from "@/lib/agenda/recorrencia";
 import { hoje as dataDeHoje, nomeCurtoDoDia, partesNoFuso, somarDias } from "@/lib/agenda/tempo";
 import { AREAS, lerValor, valorSugerido } from "@/lib/agenda/valores";
-import { horariosDaSequencia } from "@/lib/agenda/horarios-livres";
+import { buscaDesatualizada, horariosDaSequencia } from "@/lib/agenda/horarios-livres";
 import { atendeOTipo, tipoSugerido } from "@/lib/agenda/tipos";
 import { paraBusca } from "@/lib/pacientes";
 import { useAcoesDaAgenda } from "./acoes-da-agenda";
@@ -93,6 +93,8 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   const [hora, setHora] = useState(edicao?.hora ?? inicial?.hora ?? "");
   // Na criação: outros dias, cada um com o seu horário (com repetição, cada dia vira uma série).
   const [outrosDias, setOutrosDias] = useState<{ data: string; hora: string }[]>([]);
+  // Nos horários livres: escolher vários (cada um vira um dia, com os mesmos dados).
+  const [variosDias, setVariosDias] = useState(false);
   const [duracao, setDuracao] = useState(edicao?.duracaoMin ?? 45);
   const [outraDuracao, setOutraDuracao] = useState(false);
   // Clicou em Salvar faltando algo: os pendentes da lista ficam em vermelho.
@@ -223,6 +225,29 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
     return extras.length ? [...candidatas, ...extras].sort() : candidatas;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidatas, outrosDias]);
+
+  /** Vários dias pelos horários livres: o primeiro escolhido é o dia principal; os outros, "outros dias". */
+  function alternarHorario(s: HorarioSugerido) {
+    const igual = (d: { data: string; hora: string }) => d.data === s.data && d.hora === s.hora;
+    if (hora && igual({ data, hora })) {
+      const [proximo, ...resto] = outrosDias;
+      if (proximo) {
+        setData(proximo.data);
+        setHora(proximo.hora);
+        setOutrosDias(resto);
+      } else setHora("");
+      return;
+    }
+    if (outrosDias.some(igual)) return setOutrosDias(outrosDias.filter((d) => !igual(d)));
+    if (!hora) {
+      setData(s.data);
+      setHora(s.hora);
+    } else {
+      const novo = { data: s.data, hora: s.hora };
+      setOutrosDias([...outrosDias, novo].sort((a, b) => `${a.data}${a.hora}`.localeCompare(`${b.data}${b.hora}`)));
+    }
+    if (profissionais.length === 0 || sequencia) setProfissionais(s.profissionalIds);
+  }
 
   function adicionarDia() {
     const ultimo = outrosDias.at(-1) ?? { data, hora };
@@ -869,8 +894,10 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 pronta={(!!tipoId || sequencia) && duracao > 0}
                 criterio={{ dataInicial: data || dataDeHoje(), duracaoMin: duracao, profissionais, tipoId, pacienteId, ignorarId: edicao?.id, emSequencia: sequencia }}
                 nomeDoProfissional={(id) => nomeAbreviado(opcoes.profissionais.find((p) => p.id === id)?.nome ?? "")}
-                escolhido={{ data, hora }}
+                escolhidos={[{ data, hora }, ...(variosDias ? outrosDias : [])]}
+                varios={edicao || realizar ? undefined : { ativo: variosDias, aoMudar: setVariosDias }}
                 aoEscolher={(s) => {
+                  if (variosDias && !edicao && !realizar) return alternarHorario(s);
                   setData(s.data);
                   setHora(s.hora);
                   // Em sequência, a sugestão traz a ordem dos atendimentos.
@@ -894,11 +921,24 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                   previa={previaDaEdicao?.alcance === alcance ? previaDaEdicao.lista : null}
                 />
               ) : realizar ? null : (
-              <section className="flex flex-col gap-3 rounded-2xl bg-black/[0.03] p-4">
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                  <input type="checkbox" checked={repetir} onChange={(e) => setRepetir(e.target.checked)} className="size-4 accent-[var(--accent)]" />
-                  Repetir
-                </label>
+              <section aria-label="Repetição" className={`flex flex-col gap-3 ${repetir ? "rounded-2xl bg-black/[0.03] p-4" : ""}`}>
+                <button
+                  type="button"
+                  aria-pressed={repetir}
+                  onClick={() => setRepetir(!repetir)}
+                  title={repetir ? "Deixar de repetir" : "Repetir este atendimento (semanal, quinzenal…)"}
+                  className={`flex items-center gap-2 self-start rounded-full px-4 py-1.5 text-sm font-medium ring-1 transition ${
+                    repetir ? "bg-accent text-white ring-accent" : "text-accent ring-accent/50 hover:bg-accent-soft"
+                  }`}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M2.5 7.5a5.5 5.5 0 0 1 9.6-3.6L13.5 5.5" />
+                    <path d="M13.5 2v3.5H10" />
+                    <path d="M13.5 8.5a5.5 5.5 0 0 1-9.6 3.6L2.5 10.5" />
+                    <path d="M2.5 14v-3.5H6" />
+                  </svg>
+                  <span>Repetir</span>
+                </button>
                 {repetir && (
                   <>
                     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Frequência">
@@ -1250,7 +1290,10 @@ type BuscaProps = {
   pronta: boolean;
   criterio: BuscaDeHorarios;
   nomeDoProfissional: (id: string) => string;
-  escolhido: { data: string; hora: string };
+  /** Os horários já escolhidos (no modo de vários dias, mais de um). */
+  escolhidos: { data: string; hora: string }[];
+  /** Só na criação: escolher vários horários, um atendimento em cada. */
+  varios?: { ativo: boolean; aoMudar: (ativo: boolean) => void };
   aoEscolher: (s: HorarioSugerido) => void;
 };
 
@@ -1262,25 +1305,33 @@ const PERIODOS = [
 const horaEmMinutos = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3, 5));
 
 /** Busca de horários livres (depois de definidos tipo e duração). */
-function BuscaDeHorariosLivres({ pronta, criterio, nomeDoProfissional, escolhido, aoEscolher }: BuscaProps) {
+function BuscaDeHorariosLivres({ pronta, criterio, nomeDoProfissional, escolhidos, varios, aoEscolher }: BuscaProps) {
   const [estado, setEstado] = useState<
-    { tipo: "ocioso" } | { tipo: "buscando" } | { tipo: "pronto"; sugestoes: HorarioSugerido[]; ate: string; chave: string } | { tipo: "erro" }
+    | { tipo: "ocioso" }
+    | { tipo: "buscando" }
+    | { tipo: "pronto"; sugestoes: HorarioSugerido[]; ate: string; feita: BuscaDeHorarios }
+    | { tipo: "erro" }
   >({ tipo: "ocioso" });
-  // Em sequência, a ordem vem da sugestão escolhida: reordenar não muda a busca.
-  const chave = JSON.stringify({ ...criterio, profissionais: criterio.emSequencia ? [...criterio.profissionais].sort() : criterio.profissionais });
 
   async function buscar() {
+    const feita = criterio;
     setEstado({ tipo: "buscando" });
     try {
-      const r = await buscarHorariosLivres(criterio);
-      setEstado({ tipo: "pronto", ...r, chave });
+      const r = await buscarHorariosLivres(feita);
+      setEstado({ tipo: "pronto", ...r, feita });
     } catch {
       setEstado({ tipo: "erro" });
     }
   }
 
+  const desatualizada = estado.tipo === "pronto" && buscaDesatualizada(estado.feita, estado.ate, estado.sugestoes, criterio);
+  const variosAtivo = !!varios?.ativo;
+  // Vários dias: depois do primeiro, só os horários dos mesmos profissionais (na mesma
+  // ordem, em sequência), porque todos os dias recebem os mesmos dados.
+  const ordemDe = (ids: string[]) => (criterio.emSequencia ? ids.join() : [...ids].sort().join());
+  const doGrupo = (s: HorarioSugerido) => !variosAtivo || criterio.profissionais.length === 0 || !escolhidos.some((e) => e.hora) || ordemDe(s.profissionalIds) === ordemDe(criterio.profissionais);
   const porDia = new Map<string, HorarioSugerido[]>();
-  if (estado.tipo === "pronto") for (const s of estado.sugestoes) porDia.set(s.data, [...(porDia.get(s.data) ?? []), s]);
+  if (estado.tipo === "pronto") for (const s of estado.sugestoes.filter(doGrupo)) porDia.set(s.data, [...(porDia.get(s.data) ?? []), s]);
   const alternativas = criterio.profissionais.length === 0;
   // Em sequência, cada sugestão diz a ordem dos atendimentos.
   const ordem = !!criterio.emSequencia && criterio.profissionais.length > 1;
@@ -1298,11 +1349,18 @@ function BuscaDeHorariosLivres({ pronta, criterio, nomeDoProfissional, escolhido
           {estado.tipo === "buscando" ? "Buscando…" : estado.tipo === "pronto" ? "Buscar de novo" : "Buscar horários livres"}
         </button>
       </div>
+      {varios && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm">
+          <input type="checkbox" checked={varios.ativo} onChange={(e) => varios.aoMudar(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+          Lançar em dias diferentes
+        </label>
+      )}
+      {variosAtivo && <p className="-mt-1 text-xs text-muted">Escolha quantos horários quiser: cada um vira um atendimento, com os mesmos dados.</p>}
       {!pronta && <p className="text-xs text-muted">Escolha o tipo e a duração para buscar.</p>}
       {estado.tipo === "erro" && <p className="text-xs text-danger">Não foi possível buscar agora.</p>}
       {estado.tipo === "pronto" && (
         <>
-          {estado.chave !== chave && <p className="text-xs text-amber-800">Os critérios mudaram — busque de novo para atualizar.</p>}
+          {desatualizada && <p className="text-xs text-amber-800">Os critérios mudaram — busque de novo para atualizar.</p>}
           {estado.sugestoes.length === 0 ? (
             <p className="text-xs text-muted">Nenhum horário livre até {dataCurta(estado.ate)}.</p>
           ) : (
@@ -1318,7 +1376,7 @@ function BuscaDeHorariosLivres({ pronta, criterio, nomeDoProfissional, escolhido
                         <div className="flex flex-wrap gap-1">
                           {doPeriodo.length === 0 && <span className="pt-1 text-xs text-muted">—</span>}
                           {doPeriodo.map((s) => {
-                            const ativo = s.data === escolhido.data && s.hora === escolhido.hora;
+                            const ativo = escolhidos.some((e) => s.data === e.data && s.hora === e.hora);
                             return (
                               <button
                                 key={`${s.hora}${s.profissionalIds.join()}`}
