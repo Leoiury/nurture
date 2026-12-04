@@ -183,7 +183,7 @@ export function paraPdf(d: DadosDoDocumento, secoes: Secao[], timbrado?: Timbrad
       { text: [{ text: "Data: ", bold: true }, d.quando] },
       { text: [{ text: "Profissional: ", bold: true }, d.profissional], margin: [0, 0, 0, 10] },
       ...secoes.flatMap((s): Content[] => [
-        ...(s.titulo ? [{ text: s.titulo, fontSize: 13, bold: true, margin: [0, 10, 0, 4], keepWithNext: true } as Content] : []),
+        ...(s.titulo ? [{ text: s.titulo, fontSize: 13, bold: true, color: COR_DO_TITULO, margin: [0, 10, 0, 4], keepWithNext: true } as Content] : []),
         ...(temConteudo(s.texto) ? blocoEmPdf(s.texto!) : [{ text: SEM_TEXTO, color: "#6b7280" } as Content]),
       ]),
     ],

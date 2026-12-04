@@ -218,18 +218,19 @@ test("editar depois de salvo gera versão; a anterior e os tópicos originais co
   await page.keyboard.type("Primeira versão");
   await guardado(page);
   await page.getByRole("button", { name: "Finalizar atendimento" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Ver o registro" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Concluir" }).click();
   await expect(page.getByRole("region", { name: "Histórico de versões" })).toContainText("Versão 1 (atual)");
   await expect(page.getByRole("region", { name: "Evolução" })).toContainText("Primeira versão");
 
   // Tópico novo não entra no registro salvo.
   await page.goto("/atendimento/modelo?voltar=/conta");
-  await page.getByRole("button", { name: "+ Adicionar tópico" }).click();
+  await page.getByRole("button", { name: "+ Adicionar tópico" }).last().click();
   const novo = page.getByLabel("Tópico 3", { exact: true });
   await expect(novo).toBeFocused();
   await novo.fill("Tópico posterior");
-  await novo.blur();
-  await expect(page.getByRole("button", { name: "Excluir: Tópico posterior" })).toBeVisible();
+  // "Salvar" grava o que está sendo digitado e volta.
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page).toHaveURL(/\/conta$/);
 
   await page.goto(`/atendimento/${id}?editar=1`);
   await expect(campo(page, "Tópico posterior")).toHaveCount(0);
@@ -304,7 +305,7 @@ test("ADM que também é profissional atende, com as mesmas funções, e vê os 
   await page.getByRole("button", { name: "Finalizar atendimento" }).click();
   await expect(page.getByRole("alertdialog", { name: "Atendimento finalizado" })).toBeVisible();
   expect((await admin.from("atendimentos").select("status").eq("id", dela).single()).data!.status).toBe("atendido");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Ver o registro" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Concluir" }).click();
   await expect(page.getByRole("region", { name: "Evolução" })).toContainText("Registro da direção");
 
   // Depois de começar, continua ou recomeça, também pelo calendário pessoal.

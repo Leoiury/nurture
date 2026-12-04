@@ -2,9 +2,11 @@
 
 // Editor do modelo do profissional (anamnese ou tópicos do atendimento): adicionar, editar, excluir e
 // reordenar perguntas (segurando o ícone à esquerda e arrastando, ou com as setas).
-// Cada mudança é gravada na hora; as anamneses já salvas não mudam.
+// Cada mudança é gravada na hora; as anamneses já salvas não mudam. "Salvar" grava o que
+// ainda estiver sendo digitado e volta.
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { adicionarPergunta, editarPergunta, excluirPergunta, reordenarPerguntas, type TipoDeModelo } from "../actions";
 
@@ -47,6 +49,8 @@ export function EditorDoModelo({ modelo, perguntasIniciais, voltar }: EditorProp
   const [focar, setFocar] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [excluindo, setExcluindo] = useState<string | null>(null);
+  const [saindo, setSaindo] = useState(false);
+  const router = useRouter();
   const linhas = useRef(new Map<string, HTMLLIElement>());
   // O texto já gravado de cada pergunta, para só gravar o que mudou.
   const gravados = useRef(new Map(perguntasIniciais.map((p) => [p.id, p.texto])));
@@ -69,20 +73,36 @@ export function EditorDoModelo({ modelo, perguntasIniciais, voltar }: EditorProp
     setErro(r.ok ? null : r.erro);
   }
 
-  async function adicionar() {
+  /** O item novo entra logo abaixo do card em que se clicou (-1: no começo). */
+  async function adicionar(depoisDe: number) {
     setErro(null);
     const r = await adicionarPergunta(modelo, NOVA).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
     if (!r.ok) return setErro(r.erro);
     gravados.current.set(r.id, NOVA);
-    setPerguntas((lista) => [...lista, { id: r.id, texto: NOVA }]);
+    const nova = [...atual.current];
+    nova.splice(depoisDe + 1, 0, { id: r.id, texto: NOVA });
+    atual.current = nova;
+    setPerguntas(nova);
     setFocar(r.id);
+    // O servidor põe o item novo no fim; fora do fim, grava a posição escolhida.
+    if (depoisDe + 1 < nova.length - 1) void gravarOrdem();
   }
 
-  async function renomear(id: string, texto: string) {
-    if (texto === gravados.current.get(id)) return;
+  async function renomear(id: string, texto: string): Promise<boolean> {
+    if (texto === gravados.current.get(id)) return true;
     const r = await editarPergunta(modelo, id, texto).catch(() => ({ ok: false as const, erro: "Falha de conexão." }));
     if (r.ok) gravados.current.set(id, texto);
     setErro(r.ok ? null : r.erro);
+    return r.ok;
+  }
+
+  /** Grava o que ainda não foi gravado (o campo em edição) e volta. */
+  async function salvarESair() {
+    setSaindo(true);
+    for (const p of atual.current) {
+      if (!(await renomear(p.id, p.texto))) return setSaindo(false);
+    }
+    router.push(voltar);
   }
 
   async function excluir(id: string) {
@@ -140,21 +160,31 @@ export function EditorDoModelo({ modelo, perguntasIniciais, voltar }: EditorProp
           </Link>
           <h1 className="text-lg font-semibold tracking-tight">{textos.titulo}</h1>
         </div>
-        <button type="button" onClick={() => void adicionar()} className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-medium text-white transition hover:brightness-110">
-          {textos.adicionar}
+        <button
+          type="button"
+          disabled={saindo}
+          onClick={() => void salvarESair()}
+          className="shrink-0 rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-60"
+        >
+          {saindo ? "Salvando…" : "Salvar"}
         </button>
       </header>
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
-        <p className="text-sm text-muted">{textos.acima}</p>
+        <p className="text-sm text-muted">{textos.acima} Cada mudança já é salva na hora.</p>
         {erro && (
           <p role="alert" className="text-sm text-danger">
             {erro}
           </p>
         )}
-        {perguntas.length === 0 && <p className="rounded-3xl bg-surface p-5 text-sm text-muted shadow-sm ring-1 ring-black/5">{textos.vazio}</p>}
+        {perguntas.length === 0 && (
+          <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-5 text-sm text-muted shadow-sm ring-1 ring-black/5">
+            <p>{textos.vazio}</p>
+            <BotaoAdicionar texto={textos.adicionar} aoClicar={() => void adicionar(-1)} />
+          </div>
+        )}
 
-        <ul aria-label={`${textos.rotulo}s`} className="flex flex-col gap-3">
+        <ul aria-label={`${textos.rotulo}s`} className="flex flex-col gap-7">
           {perguntas.map((p, i) => (
             <li
               key={p.id}
@@ -162,7 +192,7 @@ export function EditorDoModelo({ modelo, perguntasIniciais, voltar }: EditorProp
                 if (el) linhas.current.set(p.id, el);
                 else linhas.current.delete(p.id);
               }}
-              className={`flex items-start gap-2 rounded-3xl bg-surface p-4 shadow-sm ring-1 ring-black/5 ${arrastando === p.id ? "opacity-70 shadow-lg ring-accent" : ""}`}
+              className={`relative flex items-start gap-2 rounded-3xl bg-surface p-4 pb-6 shadow-sm ring-1 ring-black/5 ${arrastando === p.id ? "opacity-70 shadow-lg ring-accent" : ""}`}
             >
               <button
                 type="button"
@@ -199,6 +229,9 @@ export function EditorDoModelo({ modelo, perguntasIniciais, voltar }: EditorProp
               >
                 ✕
               </button>
+              <div className="absolute inset-x-0 -bottom-3 flex justify-center">
+                <BotaoAdicionar texto={textos.adicionar} aoClicar={() => void adicionar(i)} />
+              </div>
             </li>
           ))}
         </ul>
@@ -210,5 +243,17 @@ export function EditorDoModelo({ modelo, perguntasIniciais, voltar }: EditorProp
         </section>
       </div>
     </>
+  );
+}
+
+function BotaoAdicionar({ texto, aoClicar }: { texto: string; aoClicar: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={aoClicar}
+      className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-accent shadow-sm ring-1 ring-accent/30 transition hover:bg-accent-soft"
+    >
+      {texto}
+    </button>
   );
 }

@@ -69,7 +69,7 @@ const ESTILO_DE_IMPRESSAO = `
   .reserva-topo { height: ${M.topo}mm; }
   .reserva-base { height: ${M.base}mm; }
   h1 { font-size: 18pt; margin: 0 0 8pt; color: ${COR_DO_TITULO}; }
-  h2 { font-size: 13pt; margin: 14pt 0 4pt; break-after: avoid; }
+  h2 { font-size: 13pt; margin: 14pt 0 4pt; break-after: avoid; color: ${COR_DO_TITULO}; }
   p { margin: 0 0 4pt; }
   hr { border: 0; border-top: 1px solid #9ca3af; margin: 8pt 0; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

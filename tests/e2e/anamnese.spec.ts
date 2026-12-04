@@ -54,7 +54,7 @@ const textoDasPerguntas = (page: Page) => page.getByRole("list", { name: "Pergun
 async function adicionarPergunta(page: Page, texto: string) {
   await expect(page.getByRole("heading", { name: "Editar anamnese" })).toBeVisible();
   const total = await page.getByRole("list", { name: "Perguntas" }).locator("li").count();
-  await page.getByRole("button", { name: "+ Adicionar pergunta" }).click();
+  await page.getByRole("button", { name: "+ Adicionar pergunta" }).last().click();
   const campo = page.getByLabel(`Pergunta ${total + 1}`, { exact: true });
   await expect(campo).toBeFocused();
   await campo.fill(texto);
