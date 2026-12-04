@@ -231,6 +231,21 @@ export function MenuLateral(props: MenuProps) {
         )}
         </>
         )}
+
+        {/* Rodapé: limpa os filtros avançados e mostra todos os profissionais (a exibição fica). */}
+        <div className="sticky -bottom-6 -mx-6 -mb-6 mt-auto border-t border-border bg-surface px-6 py-4">
+          <button
+            type="button"
+            onClick={() => {
+              props.aoLimparFiltros();
+              if (props.ocultos.size > 0) props.aoMostrarTodos();
+            }}
+            disabled={props.totalDeFiltros === 0 && props.ocultos.size === 0}
+            className="w-full rounded-full px-4 py-2 text-sm font-medium text-accent ring-1 ring-accent/40 transition hover:bg-accent-soft disabled:text-muted disabled:ring-border disabled:hover:bg-transparent"
+          >
+            Limpar todos os filtros
+          </button>
+        </div>
       </aside>
     </>
   );

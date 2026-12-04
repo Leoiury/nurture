@@ -34,7 +34,7 @@ const DURACAO_DA_PREVIA = 45;
 export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir, aoCriar, compacta, className = "", children }: Props) {
   const [previa, setPrevia] = useState<number | null>(null);
   const { estado: arraste, registrarColuna, modificador, dica, cliqueSuprimido, outros } = useArraste();
-  const { cursor, selecionar, registrar } = useCursorDaGrade();
+  const { cursor, card: cardNoCursor, selecionar, registrar } = useCursorDaGrade();
   const chave = `${dia}|${profissionalId}`;
   // Toque em andamento sobre um horário vazio (segurando para marcar).
   const [segurando, setSegurando] = useState(false);
@@ -53,6 +53,8 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
     return () => registrar(chave, null);
   }, [chave, segmentos, registrar]);
   const selecionado = cursor && cursor.dia === dia && cursor.profissionalId === profissionalId ? cursor.minuto : null;
+  // A moldura: o card inteiro, se houver um no horário; senão, 15 minutos.
+  const moldura = selecionado === null ? null : cardNoCursor ? cardNoCursor : { inicio: selecionado, fim: selecionado + 15 };
 
   useEffect(() => () => clearTimeout(toque.current?.timer), []);
 
@@ -171,12 +173,13 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
       <FundoDaTemporaria chave={chave} segmentos={segmentos} px={px} />
       {children}
       {/* Horário selecionado (teclado): moldura por cima dos cards, sem bloquear cliques. */}
-      {selecionado !== null && (
+      {selecionado !== null && moldura && (
         <div
           aria-hidden
           data-cursor={`${chave}|${formatarHora(selecionado)}`}
-          className="pointer-events-none absolute inset-x-0.5 z-20 rounded-md ring-2 ring-accent"
-          style={{ top: posicaoY(selecionado, segmentos, px), height: Math.max(posicaoY(selecionado + 15, segmentos, px) - posicaoY(selecionado, segmentos, px), 6) }}
+          data-cursor-no-card={cardNoCursor ? "" : undefined}
+          className={`pointer-events-none absolute inset-x-0.5 z-20 rounded-lg ring-2 ring-accent ${cardNoCursor ? "ring-offset-1" : ""}`}
+          style={{ top: posicaoY(moldura.inicio, segmentos, px), height: Math.max(posicaoY(moldura.fim, segmentos, px) - posicaoY(moldura.inicio, segmentos, px), 6) }}
         />
       )}
     </div>

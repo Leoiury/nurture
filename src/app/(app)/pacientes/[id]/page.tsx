@@ -8,8 +8,11 @@ import { ehProfissional, podeVerClinico, semValores, usuarioAtual } from "@/lib/
 import { pacientesOcultosParaMim } from "@/lib/pacientes-ocultos";
 import { createClient } from "@/lib/supabase/server";
 import { guiasDoPaciente } from "../../agenda/actions-guias";
+import { tipoDevolutiva } from "../../notificacoes/actions";
+import { carregarPendencias } from "../../notificacoes/dados";
 import { carregarArquivos } from "../../arquivos/dados";
 import { ListaDeArquivos } from "../../arquivos/lista-de-arquivos";
+import { DevolutivasDoPaciente, type DevolutivaDoPaciente } from "./devolutivas-do-paciente";
 import { FichaDoPaciente } from "./ficha-do-paciente";
 import { HistoricoDoPaciente, type AtendimentoDoHistorico } from "./historico-do-paciente";
 import { GuiasDoPaciente } from "./guias-do-paciente";
@@ -27,17 +30,19 @@ const FICHA_SEM_VALOR =
 
 const HISTORICO = `id, inicio, fim, status, motivo_desmarcacao, recorrencia_id,
          profissionais:atendimento_profissionais(profissional:profissionais(nome)),
-         tipo:tipos_atendimento(nome),
+         tipo:tipos_atendimento(nome, devolutiva),
          plano:planos(nome, cor),
          observacoes:atendimentos_observacoes(count)`;
 const HISTORICO_SEM_VALOR = `id, inicio, fim, status, motivo_desmarcacao, recorrencia_id,
          profissionais:atendimento_profissionais(profissional:profissionais(nome)),
-         tipo:tipos_atendimento(nome),
+         tipo:tipos_atendimento(nome, devolutiva),
          plano:planos_equipe(nome, cor),
          observacoes:atendimentos_observacoes(count)` as typeof HISTORICO;
 
-export default async function PacientePage({ params }: PageProps<"/pacientes/[id]">) {
+export default async function PacientePage({ params, searchParams }: PageProps<"/pacientes/[id]">) {
   const { id } = await params;
+  // "Gerar guia" no menu da ficha: abre o formulário da guia.
+  const novaGuia = (await searchParams).guia === "nova";
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
 
@@ -89,7 +94,13 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
   // Conteúdo clínico: a recepção não vê (o banco também bloqueia).
   const arquivos = clinico ? await carregarArquivos(id) : null;
 
-  const [ocultos, guias] = await Promise.all([pacientesOcultosParaMim(), guiasDoPaciente(id)]);
+  const [ocultos, guias, pendencias, tipoDaDevolutiva] = await Promise.all([pacientesOcultosParaMim(), guiasDoPaciente(id), carregarPendencias(), tipoDevolutiva()]);
+  // Devolutivas: as do histórico (menos as desmarcadas) e a pendência, se houver.
+  const agora = new Date().toISOString();
+  const devolutivas: DevolutivaDoPaciente[] = atendimentos.data
+    .filter((a) => a.tipo?.devolutiva && a.status !== "desmarcado")
+    .map((a) => ({ id: a.id, inicio: a.inicio, status: a.status, profissionais: a.profissionais.map((p) => p.profissional.nome), futura: new Date(a.inicio).toISOString() >= agora }));
+  const devolutivaPendente = pendencias.find((p) => p.tipo === "devolutiva" && p.paciente.id === id) ?? null;
   const responsaveis: ResponsavelDaFicha[] = vinculos.data.map(({ responsavel: r }) => ({
     id: r.id,
     nome: r.nome,
@@ -134,10 +145,21 @@ export default async function PacientePage({ params }: PageProps<"/pacientes/[id
         planos={planos.data}
         semPlano={profissional}
         ocultoParaMim={ocultos.has(id)}
+        podeGerarGuia={!profissional}
       />
       {/* Guias: todos veem o saldo; gerar, renovar e editar ficam com a recepção e o ADM. */}
-      {/* Só quando há guia ou o plano padrão do paciente exige. */}
-      {(guias.length > 0 || (!profissional && planoExigeGuia)) && <GuiasDoPaciente pacienteId={id} guias={guias} podeEditar={!profissional} planoPadrao={paciente.data.plano_id} />}
+      {/* Só quando há guia, o plano padrão do paciente exige ou pediram pelo menu. */}
+      {(guias.length > 0 || (!profissional && (planoExigeGuia || novaGuia))) && (
+        <GuiasDoPaciente key={novaGuia ? "nova" : "lista"} pacienteId={id} guias={guias} podeEditar={!profissional} planoPadrao={paciente.data.plano_id} gerarAoAbrir={novaGuia} />
+      )}
+      {(devolutivas.length > 0 || devolutivaPendente) && (
+        <DevolutivasDoPaciente
+          pacienteId={id}
+          devolutivas={devolutivas}
+          pendente={devolutivaPendente?.tipo === "devolutiva" ? devolutivaPendente : null}
+          tipoDevolutiva={tipoDaDevolutiva}
+        />
+      )}
       <ResponsaveisDoPaciente pacienteId={id} responsaveis={responsaveis} />
       {arquivos && (
         <section aria-label="Arquivos" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">

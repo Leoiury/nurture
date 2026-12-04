@@ -124,7 +124,8 @@ export function ListaDeNotificacoes({ pendencias, avisos, conflitos, profissiona
   );
 }
 
-function textoDaDevolutiva(p: Extract<Pendencia, { tipo: "devolutiva" }>) {
+/** Os motivos de uma devolutiva pendente, por extenso (também na página do paciente). */
+export function textoDaDevolutiva(p: Extract<Pendencia, { tipo: "devolutiva" }>) {
   const desde = p.ultima ? "desde a última devolutiva" : "sem devolutiva";
   return p.motivos.map((m) =>
     m === "faltas"

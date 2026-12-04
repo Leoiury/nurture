@@ -10,7 +10,7 @@ import type { Segmento } from "@/lib/agenda/layout";
 import { formatarHora, nomeCurtoDoDia, partesNoFuso } from "@/lib/agenda/tempo";
 import { sufixoDaVisao, type Visao } from "@/lib/agenda/visao";
 import { FILTROS_VAZIOS, ajustarAoFiltro, aplicarFiltros, quantosFiltros, type Filtros, type ModoDoFiltro } from "@/lib/agenda/filtros";
-import { ajustarMinuto, moverNaColuna, primeiroMinuto } from "@/lib/agenda/cursor";
+import { PASSO_DO_CURSOR, ajustarMinuto, moverNaColuna, primeiroMinuto } from "@/lib/agenda/cursor";
 import { conflitosDoPaciente, type OutroDoPaciente } from "@/lib/agenda/pessoal";
 import { lerIdNovo, quando as quandoFormatado, type Operacao } from "@/lib/agenda/planejamento";
 import { createClient as criarClienteDoNavegador } from "@/lib/supabase/client";
@@ -371,10 +371,15 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
     if (segmentos) segmentosDasColunas.current.set(chave, segmentos);
     else segmentosDasColunas.current.delete(chave);
   }, []);
-  const contextoDoCursor = useMemo(() => ({ cursor, selecionar: setCursor, registrar: registrarSegmentos }), [cursor, registrarSegmentos]);
   const cardNoCursor = cursor
     ? exibidos.find((a) => a.data === cursor.dia && a.profissionalIds.includes(cursor.profissionalId) && a.inicio <= cursor.minuto && cursor.minuto < a.fim)
     : undefined;
+  const inicioDoCard = cardNoCursor?.inicio;
+  const fimDoCard = cardNoCursor?.fim;
+  const contextoDoCursor = useMemo(
+    () => ({ cursor, card: inicioDoCard !== undefined && fimDoCard !== undefined ? { inicio: inicioDoCard, fim: fimDoCard } : null, selecionar: setCursor, registrar: registrarSegmentos }),
+    [cursor, inicioDoCard, fimDoCard, registrarSegmentos],
+  );
 
   // A seleção acompanha a rolagem.
   useEffect(() => {
@@ -471,7 +476,11 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
       }
       const atual = `${cursor.dia}|${cursor.profissionalId}`;
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-        return setCursor({ ...cursor, minuto: moverNaColuna(cursor.minuto, segmentosDe(atual), e.key === "ArrowUp" ? -1 : 1) });
+        // Sobre um card, a seleção é o card inteiro: as setas pulam para antes ou depois dele.
+        const direcao = e.key === "ArrowUp" ? -1 : 1;
+        const de = cardNoCursor ? (direcao === 1 ? Math.max(cardNoCursor.fim - PASSO_DO_CURSOR, cursor.minuto) : cardNoCursor.inicio) : cursor.minuto;
+        const para = moverNaColuna(de, segmentosDe(atual), direcao);
+        return setCursor({ ...cursor, minuto: para === de ? cursor.minuto : para });
       }
       const i = colunasVisiveisNaTela.indexOf(atual);
       const proxima = colunasVisiveisNaTela[i + (e.key === "ArrowLeft" ? -1 : 1)];

@@ -45,7 +45,7 @@ export type Pendencia =
 /** Avisos dos últimos 90 dias. */
 const JANELA_DOS_AVISOS = 90;
 
-async function carregarPendencias(): Promise<Pendencia[]> {
+export async function carregarPendencias(): Promise<Pendencia[]> {
   const supabase = await createClient();
   const [pendencias, profissionais] = await Promise.all([supabase.rpc("pendencias"), supabase.from("profissionais").select("id, nome")]);
   if (pendencias.error || profissionais.error) throw new Error("Não foi possível carregar as notificações.");

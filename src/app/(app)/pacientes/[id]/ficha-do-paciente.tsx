@@ -1,11 +1,13 @@
 "use client";
 
-// Informações e plano do paciente, com edição num painel lateral. O menu ao lado de
-// "Editar" exclui os atendimentos de agora em diante (o profissional exclui os dele e oculta o paciente).
+// Informações e plano do paciente, com edição num painel lateral. Ao lado de "Editar": marcar
+// um atendimento para o paciente e o menu com gerar guia (recepção e ADM) e excluir os
+// atendimentos de agora em diante (o profissional exclui os dele e oculta o paciente).
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { formatarCpf, idade, nivelCadastral, type NivelCadastral } from "@/lib/pacientes";
+import { PainelNovoAtendimento } from "../../agenda/painel-novo-atendimento";
 import { ITEM_DO_MENU, MenuSuspenso } from "../../atendimento/menu-suspenso";
 import { atualizarPaciente, type DadosDoPaciente } from "../actions";
 import { PainelExcluirFuturos } from "./excluir-futuros";
@@ -41,10 +43,14 @@ type Props = {
   semPlano?: boolean;
   /** Profissional: ele ocultou o paciente (excluiu os atendimentos dele de agora em diante). */
   ocultoParaMim: boolean;
+  /** Recepção e ADM: "Gerar guia" no menu (abre o formulário na seção de guias). */
+  podeGerarGuia?: boolean;
 };
 
-export function FichaDoPaciente({ paciente: p, planos, semPlano, ocultoParaMim }: Props) {
+export function FichaDoPaciente({ paciente: p, planos, semPlano, ocultoParaMim, podeGerarGuia }: Props) {
+  const router = useRouter();
   const [editando, setEditando] = useState(false);
+  const [marcando, setMarcando] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const endereco = [p.endereco, p.bairro, [p.cidade, p.uf].filter(Boolean).join(" – "), p.cep].filter(Boolean).join(", ");
 
@@ -63,7 +69,10 @@ export function FichaDoPaciente({ paciente: p, planos, semPlano, ocultoParaMim }
             </p>
           )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setMarcando(true)} className="rounded-full bg-black/[0.04] px-4 py-2 text-sm font-medium hover:bg-black/[0.07]">
+            Marcar atendimento
+          </button>
           <button type="button" onClick={() => setEditando(true)} className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110">
             Editar
           </button>
@@ -72,12 +81,26 @@ export function FichaDoPaciente({ paciente: p, planos, semPlano, ocultoParaMim }
             estilo="inline-flex size-9 items-center justify-center rounded-full text-muted hover:bg-black/[0.05] hover:text-foreground"
             conteudoDoBotao={<span aria-hidden className="text-lg leading-none">⋯</span>}
           >
+            {podeGerarGuia && (
+              <button type="button" role="menuitem" onClick={() => router.push(`/pacientes/${p.id}?guia=nova#guias`, { scroll: false })} className={ITEM_DO_MENU}>
+                Gerar guia
+              </button>
+            )}
             <button type="button" role="menuitem" onClick={() => setExcluindo(true)} className={`${ITEM_DO_MENU} text-danger`}>
               {semPlano ? "Excluir meus atendimentos e ocultar…" : "Excluir atendimentos…"}
             </button>
           </MenuSuspenso>
         </div>
       </header>
+      {marcando && (
+        <PainelNovoAtendimento
+          inicial={{ pacienteId: p.id }}
+          aoFechar={() => {
+            setMarcando(false);
+            router.refresh();
+          }}
+        />
+      )}
 
       <div className={semPlano ? "grid gap-4" : "grid gap-4 md:grid-cols-[2fr_1fr]"}>
         <section className="rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5" aria-label="Informações do paciente">

@@ -11,11 +11,13 @@ export type Cursor = { dia: string; profissionalId: string; minuto: number };
 
 type Contexto = {
   cursor: Cursor | null;
+  /** O card no horário selecionado (em minutos): a seleção cobre o card inteiro. */
+  card: { inicio: number; fim: number } | null;
   selecionar: (c: Cursor) => void;
   registrar: (chave: string, segmentos: Segmento[] | null) => void;
 };
 
-const ContextoDoCursor = createContext<Contexto>({ cursor: null, selecionar: () => {}, registrar: () => {} });
+const ContextoDoCursor = createContext<Contexto>({ cursor: null, card: null, selecionar: () => {}, registrar: () => {} });
 
 export const ProvedorDoCursor = ContextoDoCursor.Provider;
 
