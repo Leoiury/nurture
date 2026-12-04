@@ -95,6 +95,8 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   const [outrosDias, setOutrosDias] = useState<{ data: string; hora: string }[]>([]);
   const [duracao, setDuracao] = useState(edicao?.duracaoMin ?? 45);
   const [outraDuracao, setOutraDuracao] = useState(false);
+  // Clicou em Salvar faltando algo: os pendentes da lista ficam em vermelho.
+  const [destacarFalta, setDestacarFalta] = useState(false);
   const mostrarOutraDuracao = outraDuracao || !DURACOES.includes(duracao);
   const [planoId, setPlanoId] = useState<string | null>(edicao?.planoId ?? null);
   const [tipoId, setTipoId] = useState<string | null>(edicao?.tipoId ?? inicial?.tipoId ?? null);
@@ -490,7 +492,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!podeSalvar) return;
+              if (!podeSalvar) return setDestacarFalta(true);
               void salvar();
             }}
           >
@@ -554,7 +556,7 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 </section>
               ) : (
                 <>
-              {!edicao && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} />}
+              {!edicao && requisitos.some((r) => !r.ok) && <ListaDeRequisitos itens={requisitos} destacar={destacarFalta} />}
 
               {/* Paciente */}
               <Campo rotulo="Paciente" id="campo-paciente">
@@ -1013,8 +1015,11 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
                 // Falta algo: fica apagado (a lista acima mostra o quê).
                 data-incompleto={podeSalvar ? undefined : ""}
                 onClick={(e) => {
-                  // Antes da validação do navegador: a lista do que falta já está à vista.
-                  if (!podeSalvar) e.preventDefault();
+                  // Antes da validação do navegador: leva até a lista do que falta e destaca os pendentes.
+                  if (podeSalvar) return;
+                  e.preventDefault();
+                  setDestacarFalta(true);
+                  e.currentTarget.form?.querySelector("[aria-label=\"Para marcar\"]")?.scrollIntoView({ behavior: "smooth", block: "center" });
                 }}
                 className="rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50 data-[incompleto]:opacity-50"
               >
@@ -1040,11 +1045,11 @@ export function PainelNovoAtendimento({ aoFechar, inicial, edicao, realizar }: P
   );
 }
 
-function ListaDeRequisitos({ itens }: { itens: { rotulo: string; ok: boolean }[] }) {
+function ListaDeRequisitos({ itens, destacar }: { itens: { rotulo: string; ok: boolean }[]; destacar: boolean }) {
   return (
     <ul aria-label="Para marcar" className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-2xl bg-black/[0.03] px-4 py-3 text-sm">
       {itens.map((r) => (
-        <li key={r.rotulo} className={`flex items-center gap-2 transition-colors ${r.ok ? "text-emerald-700" : "text-muted"}`}>
+        <li key={r.rotulo} className={`flex items-center gap-2 transition-colors ${r.ok ? "text-emerald-700" : destacar ? "font-medium text-danger" : "text-muted"}`}>
           <span aria-hidden className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${r.ok ? "bg-emerald-600 text-white" : "bg-black/[0.07] text-muted"}`}>
             {r.ok ? "✓" : "✕"}
           </span>

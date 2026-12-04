@@ -36,6 +36,11 @@ test("mostra o que falta desde o início; cada item fica verde e a lista some qu
   const item = (texto: string) => lista.getByRole("listitem").filter({ hasText: texto });
   const salvar = painel(page).getByRole("button", { name: "Salvar", exact: true });
   await expect(salvar).toHaveAttribute("data-incompleto", "");
+  // Salvar faltando algo: os pendentes ficam em vermelho.
+  await expect(item("Selecionar paciente")).not.toHaveClass(/text-danger/);
+  await salvar.click();
+  await expect(item("Selecionar paciente")).toHaveClass(/text-danger/);
+  await expect(painel(page)).toBeVisible();
   await expect(item("Selecionar paciente")).toContainText("pendente");
   await expect(item("Selecionar profissional")).toContainText("pendente");
   await expect(item("Selecionar horário")).toContainText("pendente");
