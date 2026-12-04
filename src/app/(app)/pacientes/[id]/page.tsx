@@ -23,10 +23,10 @@ export const metadata: Metadata = { title: "Paciente · Nurture" };
 const dataDaAnamnese = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit", year: "numeric" });
 
 const FICHA =
-  "id, nome, responsavel, data_nascimento, cpf, celular, email, endereco, bairro, cidade, uf, cep, plano_id, ativo, nivel_cadastral, pendencias_cadastrais, plano:planos(nome, cor)";
+  "id, nome, responsavel, data_nascimento, cpf, celular, email, endereco, bairro, cidade, uf, cep, plano_id, ativo, nivel_cadastral, pendencias_cadastrais, foto, plano:planos(nome, cor)";
 // A mesma ficha para o perfil profissional, sem acesso à tabela de planos.
 const FICHA_SEM_VALOR =
-  "id, nome, responsavel, data_nascimento, cpf, celular, email, endereco, bairro, cidade, uf, cep, plano_id, ativo, nivel_cadastral, pendencias_cadastrais, plano:planos_equipe(nome, cor)" as typeof FICHA;
+  "id, nome, responsavel, data_nascimento, cpf, celular, email, endereco, bairro, cidade, uf, cep, plano_id, ativo, nivel_cadastral, pendencias_cadastrais, foto, plano:planos_equipe(nome, cor)" as typeof FICHA;
 
 const HISTORICO = `id, inicio, fim, status, motivo_desmarcacao, recorrencia_id,
          profissionais:atendimento_profissionais(profissional:profissionais(nome)),
@@ -84,7 +84,7 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
     supabase.from((semValor ? "planos_equipe" : "planos") as "planos").select("id, nome, ativo, exige_guia").order("nome"),
     supabase
       .from("paciente_responsaveis")
-      .select("responsavel:responsaveis(id, nome, cpf, email, whatsapp, pacientes:paciente_responsaveis(paciente:pacientes(id, nome)))")
+      .select("responsavel:responsaveis(id, nome, cpf, email, whatsapp, foto, pacientes:paciente_responsaveis(paciente:pacientes(id, nome)))")
       .eq("paciente_id", id)
       .order("criado_em"),
   ]);
@@ -107,6 +107,7 @@ export default async function PacientePage({ params, searchParams }: PageProps<"
     cpf: r.cpf,
     email: r.email,
     whatsapp: r.whatsapp,
+    foto: r.foto,
     outrosPacientes: r.pacientes.map((p) => p.paciente).filter((p) => p.id !== id),
   }));
   const planoPadraoId = paciente.data.plano_id;

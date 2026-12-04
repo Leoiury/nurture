@@ -9,7 +9,7 @@ export default async function ProfissionaisPage() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profissionais")
-    .select("id, nome, especialidade, registro, celular, email, ativo")
+    .select("id, nome, especialidade, registro, celular, email, ativo, foto")
     .order("ativo", { ascending: false })
     .order("nome");
   if (error) throw new Error("Não foi possível carregar os profissionais.");

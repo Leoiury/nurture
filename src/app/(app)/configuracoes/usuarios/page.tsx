@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Usuários · Nurture" };
 export default async function UsuariosPage() {
   const supabase = await createClient();
   const [usuarios, profissionais, eu, convites] = await Promise.all([
-    supabase.from("usuarios").select("id, nome, email, usuario, perfil, ativo, profissional_id").order("ativo", { ascending: false }).order("nome"),
+    supabase.from("usuarios").select("id, nome, email, usuario, perfil, ativo, profissional_id, foto, profissional:profissionais(foto)").order("ativo", { ascending: false }).order("nome"),
     supabase.from("profissionais").select("id, nome").eq("ativo", true).order("nome"),
     usuarioAtual(),
     supabase.from("convites").select("id, profissional_id, expira_em").is("usado_em", null).is("revogado_em", null).gt("expira_em", new Date().toISOString()),
@@ -35,6 +35,8 @@ export default async function UsuariosPage() {
     ativo: u.ativo,
     profissionalId: u.profissional_id,
     ultimoAcesso: ultimoAcesso.get(u.id) ?? null,
+    // Quem é profissional aparece com a foto do cadastro de profissional.
+    foto: u.profissional_id ? { tipo: "profissionais", id: u.profissional_id, caminho: u.profissional?.foto ?? null } : { tipo: "usuarios", id: u.id, caminho: u.foto },
   }));
 
   const comLogin = new Set(usuarios.data.filter((u) => u.ativo).map((u) => u.profissional_id));

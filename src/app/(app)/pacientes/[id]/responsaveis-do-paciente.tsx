@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatarCpf } from "@/lib/pacientes";
+import { EditorDeFoto } from "../../fotos/foto-da-pessoa";
 import { buscarResponsaveis, desvincularResponsavel, salvarResponsavel, vincularResponsavel, type ResponsavelEncontrado } from "../actions-responsaveis";
 
 export type ResponsavelDaFicha = {
@@ -13,6 +14,7 @@ export type ResponsavelDaFicha = {
   cpf: string | null;
   email: string | null;
   whatsapp: string | null;
+  foto: string | null;
   /** Os outros pacientes por quem a pessoa responde. */
   outrosPacientes: { id: string; nome: string }[];
 };
@@ -75,7 +77,10 @@ function CartaoDoResponsavel({ pacienteId, responsavel: r }: { pacienteId: strin
   return (
     <li aria-label={r.nome} className="flex flex-col gap-2 rounded-2xl bg-black/[0.03] p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="font-medium">{r.nome}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <EditorDeFoto tipo="responsaveis" id={r.id} nome={r.nome} foto={r.foto} tamanho="m" />
+          <p className="font-medium">{r.nome}</p>
+        </div>
         <div className="flex gap-1">
           <button type="button" aria-label={`Editar responsável ${r.nome}`} onClick={() => setEditando(true)} className={secundario}>
             Editar

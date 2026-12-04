@@ -13,10 +13,12 @@ type Props = {
   conteudoDoBotao: ReactNode;
   /** Para botões no pé da tela. */
   paraCima?: boolean;
+  /** Abre para a direita (botões no lado esquerdo da tela). */
+  aEsquerda?: boolean;
   children: ReactNode;
 };
 
-export function MenuSuspenso({ rotulo, estilo, conteudoDoBotao, paraCima, children }: Props) {
+export function MenuSuspenso({ rotulo, estilo, conteudoDoBotao, paraCima, aEsquerda, children }: Props) {
   const [aberto, setAberto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
@@ -53,7 +55,7 @@ export function MenuSuspenso({ rotulo, estilo, conteudoDoBotao, paraCima, childr
         {conteudoDoBotao}
       </button>
       {aberto && (
-        <div ref={lista} role="menu" aria-label={rotulo} onClick={() => setAberto(false)} className={`absolute right-0 z-30 flex w-56 flex-col rounded-xl bg-surface p-1.5 shadow-lg ring-1 ring-black/10 ${paraCima ? "bottom-full mb-2" : "top-full mt-1"}`}>
+        <div ref={lista} role="menu" aria-label={rotulo} onClick={() => setAberto(false)} className={`absolute ${aEsquerda ? "left-0" : "right-0"} z-30 flex w-56 flex-col rounded-xl bg-surface p-1.5 shadow-lg ring-1 ring-black/10 ${paraCima ? "bottom-full mb-2" : "top-full mt-1"}`}>
           {children}
         </div>
       )}

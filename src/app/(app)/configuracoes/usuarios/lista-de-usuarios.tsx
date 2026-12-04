@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { identificacaoDoLogin } from "@/lib/auth/nome-de-usuario";
+import type { TipoDePessoa } from "@/lib/fotos";
+import { EditorDeFoto, FotoDaPessoa } from "../../fotos/foto-da-pessoa";
 import { atualizarUsuario, criarUsuario, gerarNovaSenha } from "./actions";
 
 type Perfil = "adm" | "limitado" | "profissional";
@@ -15,6 +17,8 @@ export type UsuarioDaLista = {
   ativo: boolean;
   profissionalId: string | null;
   ultimoAcesso: string | null;
+  /** A foto do usuário; quem tem profissional vinculado usa a do profissional. */
+  foto: { tipo: TipoDePessoa; id: string; caminho: string | null };
 };
 
 type Profissional = { id: string; nome: string };
@@ -52,6 +56,7 @@ export function ListaDeUsuarios({ usuarios, profissionais, euId, podeAdm }: { us
               title={!podeAdm && u.perfil === "adm" ? "Só um administrador altera outro administrador." : undefined}
               className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-background disabled:cursor-default disabled:hover:bg-transparent ${u.ativo ? "" : "opacity-60"}`}
             >
+              <FotoDaPessoa tipo={u.foto.tipo} id={u.foto.id} nome={u.nome} foto={u.foto.caminho} tamanho="p" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">
                   {u.nome}
@@ -72,7 +77,7 @@ export function ListaDeUsuarios({ usuarios, profissionais, euId, podeAdm }: { us
       {editando && (
         <PainelDoUsuario
           key={editando === "novo" ? "novo" : editando.id}
-          usuario={editando === "novo" ? null : editando}
+          usuario={editando === "novo" ? null : (usuarios.find((x) => x.id === editando.id) ?? editando)}
           profissionais={profissionais}
           podeAdm={podeAdm}
           aoFechar={() => setEditando(null)}
@@ -184,6 +189,12 @@ function PainelDoUsuario({ usuario: u, profissionais, podeAdm, aoFechar, aoGerar
           }}
         >
           <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4 text-sm">
+            {u && (
+              <div className="flex items-center gap-3">
+                <EditorDeFoto tipo={u.foto.tipo} id={u.foto.id} nome={u.nome} foto={u.foto.caminho} tamanho="m" />
+                <span className="text-xs text-muted">{u.foto.tipo === "profissionais" ? "Foto do cadastro de profissional." : "Foto do usuário."}</span>
+              </div>
+            )}
             <Campo rotulo="Nome">
               <input value={nome} onChange={(e) => setNome(e.target.value)} autoFocus className={entrada} />
             </Campo>

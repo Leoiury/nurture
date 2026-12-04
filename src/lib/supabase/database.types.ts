@@ -1453,6 +1453,7 @@ export type Database = {
           data_nascimento: string | null
           email: string | null
           endereco: string | null
+          foto: string | null
           id: string
           id_legado: number | null
           nivel_cadastral: Database["public"]["Enums"]["nivel_cadastral"]
@@ -1476,6 +1477,7 @@ export type Database = {
           data_nascimento?: string | null
           email?: string | null
           endereco?: string | null
+          foto?: string | null
           id?: string
           id_legado?: number | null
           nivel_cadastral?: Database["public"]["Enums"]["nivel_cadastral"]
@@ -1499,6 +1501,7 @@ export type Database = {
           data_nascimento?: string | null
           email?: string | null
           endereco?: string | null
+          foto?: string | null
           id?: string
           id_legado?: number | null
           nivel_cadastral?: Database["public"]["Enums"]["nivel_cadastral"]
@@ -1779,6 +1782,7 @@ export type Database = {
           criado_em: string
           email: string | null
           especialidade: string | null
+          foto: string | null
           id: string
           nome: string
           nome_legado: string | null
@@ -1792,6 +1796,7 @@ export type Database = {
           criado_em?: string
           email?: string | null
           especialidade?: string | null
+          foto?: string | null
           id?: string
           nome: string
           nome_legado?: string | null
@@ -1805,6 +1810,7 @@ export type Database = {
           criado_em?: string
           email?: string | null
           especialidade?: string | null
+          foto?: string | null
           id?: string
           nome?: string
           nome_legado?: string | null
@@ -1988,6 +1994,7 @@ export type Database = {
           cpf: string | null
           criado_em: string
           email: string | null
+          foto: string | null
           id: string
           nome: string
           whatsapp: string | null
@@ -1997,6 +2004,7 @@ export type Database = {
           cpf?: string | null
           criado_em?: string
           email?: string | null
+          foto?: string | null
           id?: string
           nome: string
           whatsapp?: string | null
@@ -2006,6 +2014,7 @@ export type Database = {
           cpf?: string | null
           criado_em?: string
           email?: string | null
+          foto?: string | null
           id?: string
           nome?: string
           whatsapp?: string | null
@@ -2088,6 +2097,7 @@ export type Database = {
           cores_status: Json
           criado_em: string
           email: string
+          foto: string | null
           id: string
           modelo_atendimento: string
           nome: string
@@ -2101,6 +2111,7 @@ export type Database = {
           cores_status?: Json
           criado_em?: string
           email: string
+          foto?: string | null
           id: string
           modelo_atendimento?: string
           nome: string
@@ -2114,6 +2125,7 @@ export type Database = {
           cores_status?: Json
           criado_em?: string
           email?: string
+          foto?: string | null
           id?: string
           modelo_atendimento?: string
           nome?: string
@@ -2543,6 +2555,10 @@ export type Database = {
       }
       definir_exige_guia: {
         Args: { p_exige: boolean; p_plano: string }
+        Returns: undefined
+      }
+      definir_foto: {
+        Args: { p_caminho: string; p_id: string; p_tipo: string }
         Returns: undefined
       }
       definir_modelo_atendimento: {
