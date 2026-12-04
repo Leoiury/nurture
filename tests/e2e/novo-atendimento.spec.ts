@@ -30,14 +30,17 @@ async function cadastrarPacienteNovo(page: Page, nome: string) {
   await expect(painel(page).getByLabel("Paciente")).toHaveValue(nome);
 }
 
-test("ao tentar salvar, mostra o que falta; cada item fica verde e a lista some quando completa", async ({ page }) => {
+test("mostra o que falta desde o início; cada item fica verde e a lista some quando completa", async ({ page }) => {
   await abrirPainel(page);
   const lista = painel(page).getByRole("list", { name: "Para marcar" });
   const item = (texto: string) => lista.getByRole("listitem").filter({ hasText: texto });
   const salvar = painel(page).getByRole("button", { name: "Salvar", exact: true });
-  await expect(lista).toHaveCount(0);
   await expect(salvar).toHaveAttribute("data-incompleto", "");
+  // Salvar faltando algo: os pendentes ficam em vermelho.
+  await expect(item("Selecionar paciente")).not.toHaveClass(/text-danger/);
   await salvar.click();
+  await expect(item("Selecionar paciente")).toHaveClass(/text-danger/);
+  await expect(painel(page)).toBeVisible();
   await expect(item("Selecionar paciente")).toContainText("pendente");
   await expect(item("Selecionar profissional")).toContainText("pendente");
   await expect(item("Selecionar horário")).toContainText("pendente");
