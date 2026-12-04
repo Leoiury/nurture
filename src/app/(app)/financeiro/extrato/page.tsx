@@ -2,6 +2,7 @@ import Link from "next/link";
 import { extrato, mesDaUrl } from "@/lib/financeiro/calculos";
 import { carregarDespesasPagasNoMes, carregarPagamentosDoMes } from "@/lib/financeiro/dados";
 import { CabecalhoDoFinanceiro, dataCurta, mesNaUrl, moeda } from "../comum";
+import { EstadoVazio } from "@/app/marca";
 
 // Entradas (pagamentos recebidos) e saídas (despesas pagas) do mês, em ordem de data.
 export default async function ExtratoPage({ searchParams }: PageProps<"/financeiro/extrato">) {
@@ -38,7 +39,7 @@ export default async function ExtratoPage({ searchParams }: PageProps<"/financei
       </dl>
 
       {linhas.length === 0 ? (
-        <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhuma movimentação no mês.</p>
+        <EstadoVazio ilustracao="tablet">Nenhuma movimentação no mês.</EstadoVazio>
       ) : (
         <div className="overflow-x-auto rounded-2xl bg-surface shadow-sm ring-1 ring-black/5">
           <table className="w-full min-w-[560px] text-sm">

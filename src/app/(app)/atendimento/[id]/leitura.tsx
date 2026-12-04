@@ -11,6 +11,7 @@ import { LARGURA_COM_FOLHA, TextoDoRegistro } from "../editor-de-texto";
 import { AcoesDeExportacao } from "../exportacao";
 import { BotaoDeArquivos } from "../../arquivos/botao-de-arquivos";
 import type { ArquivoDoPaciente } from "../../arquivos/dados";
+import { EstadoVazio } from "@/app/marca";
 
 export type RegistroParaLer = {
   profissionalId: string;
@@ -63,6 +64,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
           <p className="text-sm text-muted first-letter:uppercase">{horarioDoCabecalho(cabecalho)}</p>
         </div>
         <BotaoDeArquivos paciente={cabecalho.paciente} origem={{ atendimentoId: id }} arquivos={arquivos} />
+        {registro && exibida && <AcoesDeExportacao dados={dadosDoDocumento(cabecalho, registro.profissional)} obterConteudo={() => exibida.conteudo} />}
         {podeEditar && (
           <Link href={`/atendimento/${id}?editar=1`} className="shrink-0 rounded-full bg-accent px-5 py-2 text-sm font-medium text-white transition hover:brightness-110">
             {registro?.profissionalId === meuProfissional ? "Editar" : "Escrever o meu registro"}
@@ -74,11 +76,16 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
         <>
           <div className="fixed inset-0 z-40 bg-black/20" aria-hidden />
           <div role="alertdialog" aria-modal="true" aria-label="Atendimento finalizado" className="fixed top-1/2 left-1/2 z-50 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-3xl bg-surface p-5 text-sm shadow-2xl">
-            <p className="text-base font-semibold">Atendimento finalizado</p>
-            <p className="text-muted">O registro foi salvo no histórico, e o status mudou para atendido.</p>
+            <p className="flex items-center gap-2 text-base font-semibold">
+              <span aria-hidden className="flex size-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                ✓
+              </span>
+              Atendimento registrado e salvo
+            </p>
+            <p className="text-muted">O registro já está salvo no histórico, e o status mudou para atendido.</p>
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setAvisoAberto(false)} className="rounded-full bg-black/[0.04] px-4 py-2 font-medium hover:bg-black/[0.07]">
-                Ver o registro
+                Concluir
               </button>
               <Link href={`/agenda?paciente=${cabecalho.paciente.id}`} className="rounded-full bg-accent px-4 py-2 font-medium text-white hover:brightness-110">
                 Verificar próximos atendimentos
@@ -89,7 +96,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
       )}
 
       <div className={`mx-auto flex w-full flex-col gap-4 px-4 py-6 sm:px-6 ${exibida?.conteudo.modelo === "relatorio" ? LARGURA_COM_FOLHA : "max-w-3xl"}`}>
-        {registros.length === 0 && <p className="rounded-3xl bg-surface p-5 text-sm text-muted shadow-sm ring-1 ring-black/5">Nenhum registro salvo neste atendimento.</p>}
+        {registros.length === 0 && <EstadoVazio ilustracao="flor">Nenhum registro salvo neste atendimento.</EstadoVazio>}
 
         {registros.length > 1 && (
           <div role="tablist" aria-label="Profissional" className="flex flex-wrap gap-1 self-start rounded-full bg-black/[0.04] p-1">
@@ -114,10 +121,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
         {registro && exibida && (
           // A chave recria os textos ao trocar de versão ou de profissional.
           <div key={`${registro.profissionalId}${exibida.versao}`} className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {registros.length === 1 ? <p className="text-sm text-muted">Registro de {registro.profissional}</p> : <span />}
-              <AcoesDeExportacao dados={dadosDoDocumento(cabecalho, registro.profissional)} obterConteudo={() => exibida.conteudo} />
-            </div>
+            {registros.length === 1 && <p className="text-sm text-muted">Registro de {registro.profissional}</p>}
             {exibida.versao !== registro.versaoAtual && (
               <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                 Versão {exibida.versao} de {registro.versaoAtual}.
@@ -163,7 +167,7 @@ export function LeituraDosRegistros({ id, cabecalho, arquivos, registros, profis
 function Bloco({ titulo, conteudo }: { titulo: string; conteudo: ConteudoDoRegistro["relatorio"] }) {
   return (
     <section aria-label={titulo} className="flex flex-col gap-2 rounded-3xl bg-surface p-5 shadow-sm ring-1 ring-black/5">
-      <h2 className="font-semibold">{titulo}</h2>
+      <h2 className="font-semibold text-accent">{titulo}</h2>
       {conteudo ? <TextoDoRegistro valor={conteudo} rotulo={titulo} /> : <p className="text-sm text-muted">Sem texto.</p>}
     </section>
   );

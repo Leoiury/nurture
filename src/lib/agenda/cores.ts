@@ -1,23 +1,47 @@
 // Paleta de cores dos planos (cor do card na agenda). A tela de criação/edição
 // de planos oferece apenas estas opções, para manter a agenda legível. As cores
 // por status, no calendário do profissional, usam a mesma paleta.
+// As da marca vêm da paleta da Nurture (referencias/paleta.jpeg). Laranja e Azul
+// claro eram quase iguais a tons da marca e passaram a eles (migration
+// 20261204120000, que atualiza os planos e as cores já escolhidas).
 
 import type { Status } from "./dados";
 
-export const PALETA_PLANOS = [
+export type CorDaPaleta = { nome: string; hex: string };
+
+export const CORES_GERAIS: readonly CorDaPaleta[] = [
   { nome: "Azul", hex: "#4A90D9" },
-  { nome: "Azul claro", hex: "#A7C7E7" },
+  { nome: "Azul claro", hex: "#B1D4E0" },
   { nome: "Verde escuro", hex: "#2E7D5B" },
   { nome: "Verde claro", hex: "#A8DDB5" },
   { nome: "Turquesa", hex: "#7FD1C7" },
   { nome: "Amarelo", hex: "#F6D365" },
-  { nome: "Laranja", hex: "#F4A261" },
+  { nome: "Laranja", hex: "#F7A57A" },
   { nome: "Vermelho", hex: "#D9534F" },
   { nome: "Vermelho claro", hex: "#F2A19D" },
   { nome: "Rosa", hex: "#F2A7C3" },
   { nome: "Roxo", hex: "#B39DDB" },
   { nome: "Marrom", hex: "#B08968" },
   { nome: "Cinza", hex: "#D0D3D4" },
+];
+
+/** Da marca, sem equivalente parecido entre as gerais. */
+export const CORES_DA_MARCA: readonly CorDaPaleta[] = [
+  { nome: "Verde sálvia", hex: "#B7BAA5" },
+  { nome: "Creme", hex: "#EDE4CD" },
+  { nome: "Amarelo claro", hex: "#F9D599" },
+  { nome: "Rosa claro", hex: "#F9C3C0" },
+  { nome: "Lilás", hex: "#B2B4D1" },
+  { nome: "Roxo escuro", hex: "#4F4489" },
+  { nome: "Terracota", hex: "#C0582A" },
+];
+
+export const PALETA_PLANOS: readonly CorDaPaleta[] = [...CORES_GERAIS, ...CORES_DA_MARCA];
+
+/** A paleta em grupos, para os seletores. */
+export const GRUPOS_DA_PALETA = [
+  { titulo: null, cores: CORES_GERAIS },
+  { titulo: "Da marca Nurture", cores: CORES_DA_MARCA },
 ] as const;
 
 /** Cores do calendário do profissional, antes de ele personalizar. */

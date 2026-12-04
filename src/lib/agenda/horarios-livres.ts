@@ -143,3 +143,22 @@ export function horariosDaSequencia(hora: string, duracao: number, n: number): s
     return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   });
 }
+
+// Busca feita x formulário atual ------------------------------------------------------
+
+type CriterioDaBusca = { dataInicial: string; profissionais: string[] };
+
+const mesmoGrupo = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+
+/**
+ * A busca feita ainda vale para o formulário? Escolher uma sugestão muda a data (para outro
+ * dia da busca) e, sem profissional escolhido, os profissionais (os da sugestão): isso não é
+ * mudar o critério. Mudar tipo, duração, paciente ou profissionais por conta própria é.
+ */
+export function buscaDesatualizada<C extends CriterioDaBusca>(feita: C, ate: string, sugestoes: { profissionalIds: string[] }[], atual: C): boolean {
+  const resto = (c: C) => JSON.stringify({ ...c, dataInicial: null, profissionais: null });
+  if (resto(feita) !== resto(atual)) return true;
+  if (atual.dataInicial < feita.dataInicial || atual.dataInicial > ate) return true;
+  if (feita.profissionais.length === 0) return atual.profissionais.length > 0 && !sugestoes.some((s) => mesmoGrupo(s.profissionalIds, atual.profissionais));
+  return !mesmoGrupo(feita.profissionais, atual.profissionais);
+}

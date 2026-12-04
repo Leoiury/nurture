@@ -7,7 +7,7 @@ test("criar plano, usar no atendimento, desativar e excluir", async ({ page }) =
   await page.getByRole("button", { name: "+ Novo plano" }).click();
   const painel = page.getByRole("dialog", { name: "Novo plano" });
   await painel.getByLabel("Nome").fill(nome);
-  await painel.getByRole("radio", { name: "Roxo" }).click();
+  await painel.getByRole("radio", { name: "Roxo", exact: true }).click();
   await painel.getByLabel("Duração em minutos").fill("60");
   await painel.getByLabel("Valor padrão (R$)").fill("95,50");
   await painel.getByLabel("Valor de Psicologia (R$)").fill("130");

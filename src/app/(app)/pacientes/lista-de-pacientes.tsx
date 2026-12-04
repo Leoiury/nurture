@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { NIVEIS_CADASTRAIS, idade, nivelCadastral, paraBusca, type NivelCadastral } from "@/lib/pacientes";
 import { criarPaciente } from "../agenda/actions-novo-atendimento";
+import { EstadoVazio } from "@/app/marca";
 
 export type PacienteDaLista = {
   id: string;
@@ -128,7 +129,7 @@ export function ListaDePacientes({ pacientes, visao, semPlano }: { pacientes: Pa
       )}
 
       {visiveis.length === 0 ? (
-        <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhum paciente encontrado.</p>
+        <EstadoVazio ilustracao="fone">Nenhum paciente encontrado.</EstadoVazio>
       ) : cadastro ? (
         <ul className="flex flex-col gap-1.5" aria-label="Pacientes por nível do cadastro">
           {visiveis.map((p) => {

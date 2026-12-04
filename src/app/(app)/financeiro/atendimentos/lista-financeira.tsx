@@ -23,6 +23,7 @@ import { PAGAMENTOS, STATUS, passaNoPagamento, passaNoStatus, type FiltroDePagam
 import { dataCurta, entrada, moeda } from "../comum";
 import { BaixaEmLote } from "../pagamentos/baixa-em-lote";
 import { RegistrarPagamento, type Origem } from "../pagamentos/registrar-pagamento";
+import { EstadoVazio } from "@/app/marca";
 
 const AGRUPAMENTOS: [Agrupamento | "", string][] = [
   ["", "Sem agrupar"],
@@ -260,7 +261,7 @@ export function ListaFinanceira({
       )}
 
       {visiveis.length === 0 ? (
-        <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhum atendimento com esses filtros.</p>
+        <EstadoVazio ilustracao="tablet">Nenhum atendimento com esses filtros.</EstadoVazio>
       ) : (
         <div className="overflow-x-auto rounded-2xl bg-surface shadow-sm ring-1 ring-black/5">
           <table className="w-full min-w-[760px] text-sm">

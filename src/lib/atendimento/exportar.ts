@@ -19,6 +19,21 @@ export type Secao = { titulo: string | null; texto: Documento | null };
 export const TITULO_DO_DOCUMENTO = "Registro de atendimento";
 const SEM_TEXTO = "Sem texto.";
 
+/** Roxo da marca, no título dos documentos. */
+export const COR_DO_TITULO = "#4f4489";
+
+// Timbrado da clínica: as faixas de cima e de baixo do papel timbrado (referencias/),
+// em largura de página A4. PDF, Word e impressão usam as mesmas imagens.
+export const TIMBRADO = {
+  cabecalho: { arquivo: "/marca/timbrado-cabecalho.png", alturaMm: 45.6 },
+  rodape: { arquivo: "/marca/timbrado-rodape.png", alturaMm: 32.8 },
+} as const;
+/** Margens do texto com o timbrado: abaixo do logo, acima dos contatos. */
+export const MARGENS_DO_TIMBRADO_MM = { topo: 52, base: 42, lados: 18 } as const;
+
+/** As imagens do timbrado já carregadas: data URL (PDF) ou bytes (Word). */
+export type Timbrado<T> = { cabecalho: T; rodape: T };
+
 /** O que entra no documento: o modelo em uso e as observações (no relatório, só se houver). */
 export function secoesDoRegistro(c: ConteudoDoRegistro): Secao[] {
   const observacoes = { titulo: "Observações", texto: c.observacoes };
@@ -120,7 +135,10 @@ function trechoEmPdf(no: Documento) {
   };
 }
 
-const LARGURA_DA_LINHA = 515;
+const LARGURA_A4 = 595.28;
+const PT_POR_MM = 72 / 25.4;
+const MARGEM_LATERAL = Math.round(MARGENS_DO_TIMBRADO_MM.lados * PT_POR_MM);
+const LARGURA_DA_LINHA = LARGURA_A4 - 2 * MARGEM_LATERAL;
 
 const RECUO_DA_LISTA = 15;
 
@@ -140,20 +158,32 @@ function blocoEmPdf(no: Documento, nivel = 0): Content[] {
   }
 }
 
-export function paraPdf(d: DadosDoDocumento, secoes: Secao[]): TDocumentDefinitions {
+export function paraPdf(d: DadosDoDocumento, secoes: Secao[], timbrado?: Timbrado<string>): TDocumentDefinitions {
+  const numeroDaPagina = (pagina: number, total: number): Content => ({ text: `${pagina} de ${total}`, alignment: "right", margin: [0, timbrado ? 2 : 16, MARGEM_LATERAL, 0], fontSize: 9, color: "#6b7280" });
   return {
     pageSize: "A4",
-    pageMargins: [40, 48, 40, 48],
+    pageMargins: timbrado
+      ? [MARGEM_LATERAL, MARGENS_DO_TIMBRADO_MM.topo * PT_POR_MM, MARGEM_LATERAL, MARGENS_DO_TIMBRADO_MM.base * PT_POR_MM]
+      : [MARGEM_LATERAL, 48, MARGEM_LATERAL, 48],
     info: { title: `${TITULO_DO_DOCUMENTO} - ${d.paciente}` },
     defaultStyle: { fontSize: 11, lineHeight: 1.25 },
-    footer: (pagina, total) => ({ text: `${pagina} de ${total}`, alignment: "right", margin: [0, 16, 40, 0], fontSize: 9, color: "#6b7280" }),
+    ...(timbrado
+      ? {
+          images: { cabecalho: timbrado.cabecalho, rodape: timbrado.rodape },
+          header: { image: "cabecalho", width: LARGURA_A4 },
+          // O número da página logo acima dos contatos; a faixa encostada na borda de baixo.
+          footer: (pagina: number, total: number): Content => ({
+            stack: [numeroDaPagina(pagina, total), { image: "rodape", width: LARGURA_A4, margin: [0, 2, 0, 0] }],
+          }),
+        }
+      : { footer: numeroDaPagina }),
     content: [
-      { text: TITULO_DO_DOCUMENTO, fontSize: 18, bold: true, margin: [0, 0, 0, 8] },
+      { text: TITULO_DO_DOCUMENTO, fontSize: 18, bold: true, color: COR_DO_TITULO, margin: [0, 0, 0, 8] },
       { text: [{ text: "Paciente: ", bold: true }, d.paciente] },
       { text: [{ text: "Data: ", bold: true }, d.quando] },
       { text: [{ text: "Profissional: ", bold: true }, d.profissional], margin: [0, 0, 0, 10] },
       ...secoes.flatMap((s): Content[] => [
-        ...(s.titulo ? [{ text: s.titulo, fontSize: 13, bold: true, margin: [0, 10, 0, 4], keepWithNext: true } as Content] : []),
+        ...(s.titulo ? [{ text: s.titulo, fontSize: 13, bold: true, color: COR_DO_TITULO, margin: [0, 10, 0, 4], keepWithNext: true } as Content] : []),
         ...(temConteudo(s.texto) ? blocoEmPdf(s.texto!) : [{ text: SEM_TEXTO, color: "#6b7280" } as Content]),
       ]),
     ],

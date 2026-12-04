@@ -10,6 +10,7 @@ import { FUSO, nomeDoMes, partesNoFuso } from "@/lib/agenda/tempo";
 import { nomeAbreviado } from "../../agenda/comum";
 import { PainelAtendimento } from "../../agenda/painel-atendimento";
 import { PainelNovoAtendimento, type DadosEdicao } from "../../agenda/painel-novo-atendimento";
+import { EstadoVazio } from "@/app/marca";
 
 export type AtendimentoDoHistorico = {
   id: string;
@@ -137,9 +138,9 @@ export function HistoricoDoPaciente({ atendimentos }: { atendimentos: Atendiment
         </div>
 
         {porMes.size === 0 && (
-          <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">
+          <EstadoVazio ilustracao="flor">
             {passados.length === 0 ? "Nenhum atendimento registrado ainda." : "Nenhum atendimento com esse filtro."}
-          </p>
+          </EstadoVazio>
         )}
         {[...porMes].map(([mes, lista]) => (
           <div key={mes} className="flex flex-col gap-2">

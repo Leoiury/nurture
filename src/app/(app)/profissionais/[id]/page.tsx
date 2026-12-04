@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { AcessoDoProfissional } from "./acesso-do-profissional";
 import { CabecalhoDoProfissional } from "./cabecalho-do-profissional";
 import { EscalaDoProfissional } from "./escala-do-profissional";
+import { EstadoVazio } from "@/app/marca";
 
 export const metadata: Metadata = { title: "Profissional · Nurture" };
 
@@ -230,7 +231,7 @@ export default async function ProfissionalPage({ params, searchParams }: PagePro
       <section className="flex flex-col gap-3" aria-label="Próximos atendimentos">
         <h2 className="font-semibold">Próximos atendimentos</h2>
         {proximos.length === 0 ? (
-          <p className="rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-black/5">Nenhum atendimento marcado.</p>
+          <EstadoVazio ilustracao="flor">Nenhum atendimento marcado.</EstadoVazio>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-surface shadow-sm ring-1 ring-black/5 text-sm">
             {proximos.slice(0, 12).map((a) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { horariosDaSequencia, horariosEmSequencia, horariosLivres, permutacoes, type Ocupacao } from "./horarios-livres";
+import { buscaDesatualizada, horariosDaSequencia, horariosEmSequencia, horariosLivres, permutacoes, type Ocupacao } from "./horarios-livres";
 
 const h = (hora: string) => Number(hora.slice(0, 2)) * 60 + Number(hora.slice(3));
 const horas = (lista: { inicio: number }[]) =>
@@ -126,5 +126,36 @@ describe("horariosDaSequencia", () => {
   it("um depois do outro", () => {
     expect(horariosDaSequencia("09:00", 45, 3)).toEqual(["09:00", "09:45", "10:30"]);
     expect(horariosDaSequencia("23:30", 45, 2)).toBeNull();
+  });
+});
+
+describe("buscaDesatualizada", () => {
+  const feita = { dataInicial: "2026-12-04", profissionais: [] as string[], tipoId: "t1", duracaoMin: 45 };
+  const sugestoes = [{ profissionalIds: ["ana"] }, { profissionalIds: ["bruno"] }];
+
+  it("escolher um horário de outro dia da busca não desatualiza", () => {
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, dataInicial: "2026-12-10" })).toBe(false);
+  });
+
+  it("escolher a sugestão de um profissional (busca sem profissional) não desatualiza", () => {
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, profissionais: ["bruno"] })).toBe(false);
+  });
+
+  it("data fora do período buscado desatualiza", () => {
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, dataInicial: "2026-12-20" })).toBe(true);
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, dataInicial: "2026-12-01" })).toBe(true);
+  });
+
+  it("mudar tipo, duração ou um profissional que não veio da busca desatualiza", () => {
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, tipoId: "t2" })).toBe(true);
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, duracaoMin: 60 })).toBe(true);
+    expect(buscaDesatualizada(feita, "2026-12-18", sugestoes, { ...feita, profissionais: ["carla"] })).toBe(true);
+    const comAna = { ...feita, profissionais: ["ana"] };
+    expect(buscaDesatualizada(comAna, "2026-12-18", sugestoes, { ...comAna, profissionais: ["ana", "bruno"] })).toBe(true);
+  });
+
+  it("em sequência, a ordem dos profissionais não importa", () => {
+    const seq = { ...feita, profissionais: ["ana", "bruno"] };
+    expect(buscaDesatualizada(seq, "2026-12-18", sugestoes, { ...seq, profissionais: ["bruno", "ana"] })).toBe(false);
   });
 });

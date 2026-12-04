@@ -83,7 +83,7 @@ test("o card segue o status e o profissional escolhe as próprias cores, sem ver
   const cores = page.getByRole("region", { name: "Cores do calendário" });
   await cores.getByRole("button", { name: "Cor de Marcado" }).click();
   const marcado = cores.getByRole("radiogroup", { name: "Marcado", exact: true });
-  await marcado.getByRole("radio", { name: "Roxo" }).click();
+  await marcado.getByRole("radio", { name: "Roxo", exact: true }).click();
   await expect.poll(async () => (await admin.from("usuarios").select("cores_status").eq("id", usuarioId).single()).data!.cores_status.marcado).toBe("#B39DDB");
   await page.goto(`/agenda?dia=${dia}`);
   await expect(cardDoPaciente(page, paciente)).toHaveAttribute("style", ROXO);

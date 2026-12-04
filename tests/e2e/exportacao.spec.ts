@@ -172,7 +172,7 @@ test("com pasta configurada, salva nela e não baixa", async ({ browser }) => {
 test("na leitura, exporta a versão exibida", async ({ browser }) => {
   const page = await abrirComTexto(browser);
   await page.getByRole("button", { name: "Finalizar atendimento" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Ver o registro" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Concluir" }).click();
   await salvarComo(page, "Copiar texto");
   await expect(page.getByRole("status", { name: "Exportação" })).toContainText("Texto copiado");
   const html = await page.evaluate(async () => {
