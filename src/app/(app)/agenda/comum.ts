@@ -235,3 +235,37 @@ export function lerEscolhasDaSessao(dono: string): EscolhasDaSessao | null {
 export function guardarEscolhasDaSessao(dono: string, valor: EscolhasDaSessao) {
   escolhasDaSessao = { dono, valor };
 }
+
+// Mostrar desmarcados (ADM e recepção) ------------------------------------------------
+// Lembrado neste navegador. O calendário do profissional não usa: lá eles aparecem sempre de início.
+
+const CHAVE_DESMARCADOS = "nurture:agenda:mostrar-desmarcados";
+const EVENTO_DESMARCADOS = "nurture:mostrar-desmarcados";
+let desmarcadosEmMemoria = false;
+
+function lerDesmarcados(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_DESMARCADOS) === "1";
+  } catch {
+    return desmarcadosEmMemoria;
+  }
+}
+
+function assinarDesmarcados(aoMudar: () => void) {
+  window.addEventListener(EVENTO_DESMARCADOS, aoMudar);
+  return () => window.removeEventListener(EVENTO_DESMARCADOS, aoMudar);
+}
+
+export function useMostrarDesmarcados(): [boolean, (v: boolean) => void] {
+  const mostrar = useSyncExternalStore(assinarDesmarcados, lerDesmarcados, () => false);
+  function definir(v: boolean) {
+    desmarcadosEmMemoria = v;
+    try {
+      localStorage.setItem(CHAVE_DESMARCADOS, v ? "1" : "0");
+    } catch {
+      // armazenamento indisponível: vale só enquanto a página estiver aberta
+    }
+    window.dispatchEvent(new Event(EVENTO_DESMARCADOS));
+  }
+  return [mostrar, definir];
+}

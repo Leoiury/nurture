@@ -18,7 +18,7 @@ import { ProvedorDeAcoes } from "./acoes-da-agenda";
 import { mover } from "./actions";
 import { criarAtendimentos, desfazerColagem, duplicarAtendimento } from "./actions-novo-atendimento";
 import { ProvedorDeArraste, type AlvoDoArraste } from "./arraste";
-import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco } from "./comum";
+import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco, useMostrarDesmarcados } from "./comum";
 import type { NovoNoHorario } from "./coluna-clicavel";
 import { ProvedorDoCursor, type Cursor } from "./cursor-da-grade";
 import { ProvedorDeTemporarias, type TemporariasDaGrade } from "./escala-temporaria-na-grade";
@@ -97,7 +97,11 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   }, [pessoal, profissionais, atendimentos, escolhaDeColunas]);
   // No calendário pessoal, o dia inteiro aparece: com poucos atendimentos, quase tudo ficaria compactado.
   const [compactar, setCompactar] = useState(!pessoal);
-  const [mostrarDesmarcados, setMostrarDesmarcados] = useState(!!coresDoStatus);
+  // Profissional: aparecem de início. ADM e recepção: a escolha fica lembrada no navegador.
+  const [desmarcadosDoProfissional, setDesmarcadosDoProfissional] = useState(true);
+  const [desmarcadosLembrados, setDesmarcadosLembrados] = useMostrarDesmarcados();
+  const mostrarDesmarcados = coresDoStatus ? desmarcadosDoProfissional : desmarcadosLembrados;
+  const setMostrarDesmarcados = coresDoStatus ? setDesmarcadosDoProfissional : setDesmarcadosLembrados;
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
   const [menuAberto, setMenuAberto] = useState(false);
   const [selecionado, setSelecionado] = useState<string | null>(null);
