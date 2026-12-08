@@ -82,3 +82,19 @@ test("limpar todos os filtros: os avançados e os profissionais escondidos", asy
   await expect(page.getByRole("status", { name: "Filtros ativos" })).toHaveCount(0);
   await expect(limparTudo).toBeDisabled();
 });
+
+test("mostrar desmarcados fica lembrado ao recarregar (ADM e recepção)", async ({ page }) => {
+  await page.goto("/agenda");
+  const interruptor = async () => {
+    const menu = page.getByRole("dialog", { name: "Filtros da agenda" });
+    if (!(await menu.isVisible())) await page.getByRole("button", { name: "Filtros" }).first().click();
+    return menu.getByRole("switch", { name: "Mostrar desmarcados" });
+  };
+  // Logo depois de abrir, a página pode ainda não responder ao clique: tenta até responder.
+  await expect(async () => alternar(await interruptor(), true)).toPass();
+  await page.reload();
+  await expect(await interruptor()).toBeChecked();
+  await expect(async () => alternar(await interruptor(), false)).toPass();
+  await page.reload();
+  await expect(await interruptor()).not.toBeChecked();
+});
