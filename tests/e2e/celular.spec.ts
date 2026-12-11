@@ -155,6 +155,19 @@ async function criarSobrepostos(quantos: number, dia: string) {
       .single();
     await admin.from("atendimento_profissionais").insert({ atendimento_id: data!.id, profissional_id: prof!.id });
   }
+  // Colegas com atendimento no mesmo dia (como num dia real): as colunas ficam estreitas e
+  // os cruzados viram um card só, sem depender do que já houver no banco.
+  for (let k = 0; k < 3; k++) {
+    const { data: colega } = await admin.from("profissionais").insert({ nome: `Zeta Colega ${n} ${k}` }).select("id").single();
+    const { data: paciente } = await admin.from("pacientes").insert({ nome: `Vizinho ${k} ${n}` }).select("id").single();
+    const inicio = new Date(`${dia}T13:00:00Z`);
+    const { data } = await admin
+      .from("atendimentos")
+      .insert({ paciente_id: paciente!.id, status: "marcado", inicio: inicio.toISOString(), fim: new Date(inicio.getTime() + 45 * 60000).toISOString() })
+      .select("id")
+      .single();
+    await admin.from("atendimento_profissionais").insert({ atendimento_id: data!.id, profissional_id: colega!.id });
+  }
   return n;
 }
 
