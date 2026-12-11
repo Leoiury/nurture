@@ -194,9 +194,9 @@ export function ListaFinanceira({
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar paciente"
             aria-label="Buscar paciente"
-            className={`${entrada} w-56`}
+            className={`${entrada} w-56 max-sm:w-full`}
           />
-          <select value={profissional} onChange={(e) => setProfissional(e.target.value)} aria-label="Profissional" className={entrada}>
+          <select value={profissional} onChange={(e) => setProfissional(e.target.value)} aria-label="Profissional" className={`${entrada} max-w-full min-w-0`}>
             <option value="">Todos os profissionais</option>
             {profissionais.map(([id, nome]) => (
               <option key={id} value={id}>

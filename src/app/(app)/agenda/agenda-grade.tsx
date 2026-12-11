@@ -2,12 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { ICONES } from "../blocos-do-menu";
+import { ID_DO_MENU_DA_PAGINA } from "../menu-do-celular";
+import { CabecalhoDoCelular } from "./cabecalho-do-celular";
 import { ROTULOS_DOS_STATUS } from "@/lib/agenda/cores";
 import type { AtendimentoAgenda, Lembretes, ProfissionalAgenda, Status } from "@/lib/agenda/dados";
 import { semExpediente, type DiaEspecial } from "@/lib/agenda/feriados";
 import type { Segmento } from "@/lib/agenda/layout";
-import { formatarHora, nomeCurtoDoDia, partesNoFuso } from "@/lib/agenda/tempo";
+import { formatarHora, inicioDaSemana, nomeCurtoDoDia, partesNoFuso, somarDias } from "@/lib/agenda/tempo";
 import { sufixoDaVisao, type Visao } from "@/lib/agenda/visao";
 import { FILTROS_VAZIOS, ajustarAoFiltro, aplicarFiltros, quantosFiltros, type Filtros, type ModoDoFiltro } from "@/lib/agenda/filtros";
 import { PASSO_DO_CURSOR, ajustarMinuto, moverNaColuna, primeiroMinuto } from "@/lib/agenda/cursor";
@@ -18,17 +22,19 @@ import { ProvedorDeAcoes } from "./acoes-da-agenda";
 import { mover } from "./actions";
 import { criarAtendimentos, desfazerColagem, duplicarAtendimento } from "./actions-novo-atendimento";
 import { ProvedorDeArraste, type AlvoDoArraste } from "./arraste";
-import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCorPor, useModoFoco, useMostrarDesmarcados } from "./comum";
+import { agruparPorColuna, guardarEscolhasDaSessao, lerEscolhasDaSessao, nomeAbreviado, useAlturaDoElemento, useCelular, useCorPor, useModoFoco, useMostrarDesmarcados } from "./comum";
 import type { NovoNoHorario } from "./coluna-clicavel";
 import { ProvedorDoCursor, type Cursor } from "./cursor-da-grade";
 import { ProvedorDeTemporarias, type TemporariasDaGrade } from "./escala-temporaria-na-grade";
 import { FiltrosAvancados, type OpcoesDosFiltros } from "./filtros-avancados";
+import { useGestosDaAgenda } from "./gestos";
 import { MenuLateral } from "./menu-lateral";
 import { PainelAtendimento } from "./painel-atendimento";
 import { BotoesDeLembrete } from "./lembretes";
 import { BotaoNovo } from "./botao-novo";
 import { PainelNovoAtendimento, type DadosEdicao } from "./painel-novo-atendimento";
 import { FaixaDoPlanejamento, PainelDoNovo, usePlanejamento } from "./planejamento";
+import { EscolhaDeSobrepostos, grupoDeSobrepostos } from "./sobrepostos";
 import { VisaoEmpilhada } from "./visao-empilhada";
 import { VisaoLadoALado } from "./visao-lado-a-lado";
 
@@ -105,6 +111,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   const [expandidos, setExpandidos] = useState<Set<string>>(new Set());
   const [menuAberto, setMenuAberto] = useState(false);
   const [selecionado, setSelecionado] = useState<string | null>(null);
+  const [escolhaDeSobrepostos, setEscolhaDeSobrepostos] = useState<AtendimentoAgenda[] | null>(null);
   // true: botão "+" (formulário vazio); objeto: clique num horário da grade (pré-preenchido).
   const [criando, setCriando] = useState<boolean | NovoNoHorario>(false);
   // Avulso: o que vai ser realizado, com a data e a hora de quando foi aberto.
@@ -307,7 +314,21 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
   }
 
   function alternarProfissional(id: string) {
+    setIsolado(null);
     setEscolhaDeColunas((atual) => ({ ...atual, [id]: ocultos.has(id) }));
+  }
+
+  // Celular (agenda completa): tocar no nome de um profissional mostra só ele; o selo na
+  // barra volta às colunas de antes.
+  const [isolado, setIsolado] = useState<{ id: string; antes: Record<string, boolean> } | null>(null);
+  function isolarProfissional(id: string) {
+    setIsolado({ id, antes: isolado?.antes ?? escolhaDeColunas });
+    setEscolhaDeColunas(Object.fromEntries(profissionais.map((p) => [p.id, p.id === id])));
+  }
+  function desfazerIsolamento() {
+    if (!isolado) return;
+    setEscolhaDeColunas(isolado.antes);
+    setIsolado(null);
   }
 
   function expandirSegmento(escopo: string, s: Segmento) {
@@ -332,11 +353,50 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Gestos (toque): pinça abre o dia ou volta à semana; deslizar troca o período.
+  const celular = useCelular();
+  // Espaço do menu do celular onde entram as opções da agenda (o menu fica sempre montado).
+  const alvoNoMenuDoCelular = useSyncExternalStore(
+    semAssinatura,
+    () => document.getElementById(ID_DO_MENU_DA_PAGINA),
+    () => null,
+  );
+  useGestosDaAgenda(quadro, {
+    aoAbrirDia: (d) => {
+      if (modo === "semana") router.push(`/agenda?dia=${d}${sufixoUrl}`);
+    },
+    aoFecharDia: () => {
+      if (modo === "dia") router.push(`/agenda?semana=${dias[0]}${sufixoUrl}`);
+    },
+    aoDeslizar: (direcao) => {
+      if (modo === "dia") router.push(`/agenda?dia=${somarDias(dias[0], direcao)}${sufixoUrl}`);
+      else router.push(`/agenda?semana=${somarDias(inicioDaSemana(dias[0]), 7 * direcao)}${sufixoUrl}`);
+    },
+  });
+
   // Ao abrir a semana atual, rola até o dia de hoje (nas visões empilhadas).
   useEffect(() => {
     if (ladoALado || modo !== "semana") return;
-    const secao = quadro.current?.querySelector<HTMLElement>(`section[aria-label="${hoje}"]`);
-    if (secao && quadro.current) quadro.current.scrollTop = secao.offsetTop - secao.clientTop - parseFloat(getComputedStyle(secao).scrollMarginTop || "0");
+    const q = quadro.current;
+    const secao = q?.querySelector<HTMLElement>(`section[aria-label="${hoje}"]`);
+    if (!q || !secao) return;
+    const rolar = () => {
+      q.scrollTop = secao.offsetTop - secao.clientTop - parseFloat(getComputedStyle(secao).scrollMarginTop || "0");
+    };
+    rolar();
+    // A grade ainda se ajusta depois de aberta (alturas medidas): acompanha o dia de hoje
+    // por alguns segundos, até a pessoa mexer na agenda.
+    const observador = new ResizeObserver(rolar);
+    if (secao.parentElement) observador.observe(secao.parentElement);
+    const eventos = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const parar = () => {
+      observador.disconnect();
+      clearTimeout(fim);
+      for (const e of eventos) q.removeEventListener(e, parar);
+    };
+    const fim = setTimeout(parar, 3000);
+    for (const e of eventos) q.addEventListener(e, parar, { passive: true });
+    return parar;
     // Só na abertura: a grade é recriada a cada semana (key na página).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -496,7 +556,155 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
     return () => window.removeEventListener("keydown", aoTeclar);
   });
 
-  const propsVisao = { dias, hoje, colunas, visiveis: exibidos, porColuna, compactar: compactar || !!ajuste, expandidos, aoExpandir: expandirSegmento, aoAbrir: setSelecionado, sufixoUrl, alturaVisivel, especiais, aoCriarEm: setCriando, comemoracoes: comemoracoesPorDia };
+  // Lembretes, alternar calendário e planejamento na barra (computador). No celular, os
+  // lembretes ficam no topo e os outros dois viram blocos do menu.
+  const lembretesDoPeriodo = <BotoesDeLembrete aniversarios={lembretes.proximos.aniversarios} comemoracoes={lembretes.proximos.comemoracoes} hoje={hoje} />;
+  const atalhosDoMenu = [
+    ...(alternarCalendario ? [{ href: alternarCalendario.href, rotulo: alternarCalendario.rotulo, icone: pessoal ? ICONES.agenda : ICONES.meuCalendario }] : []),
+    ...(urlDoPlanejamento ? [{ href: urlDoPlanejamento, rotulo: "Planejamento", icone: ICONES.planejamento }] : []),
+  ];
+  const atalhos = (
+    <>
+      {lembretesDoPeriodo}
+
+      {alternarCalendario && (
+        <Link
+          href={alternarCalendario.href}
+          className="inline-flex h-9 items-center rounded-full bg-surface px-3 text-sm text-muted shadow-sm ring-1 ring-black/5 transition hover:text-foreground hover:shadow"
+        >
+          {alternarCalendario.rotulo}
+        </Link>
+      )}
+
+      {urlDoPlanejamento && (
+        <Link
+          href={urlDoPlanejamento}
+          title="Planejar mudanças na agenda sem alterar a agenda real"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-sm text-muted shadow-sm ring-1 ring-black/5 transition hover:text-foreground hover:shadow"
+        >
+          <IconePlanejamento />
+          Planejamento
+        </Link>
+      )}
+    </>
+  );
+
+  // Tocar ou clicar no card que junta os do mesmo horário (sem espaço lado a lado) abre a
+  // escolha entre eles.
+  function abrirCard(id: string) {
+    if (document.querySelector(`[data-atendimento="${id}"][data-cascata]`)) {
+      for (const lista of porColuna.values()) {
+        const a = lista.find((x) => x.id === id);
+        const grupo = a ? grupoDeSobrepostos(a, lista) : [];
+        if (grupo.length > 1) return setEscolhaDeSobrepostos(grupo);
+      }
+    }
+    setSelecionado(id);
+  }
+
+  const propsVisao = { dias, hoje, colunas, visiveis: exibidos, porColuna, compactar: compactar || !!ajuste, expandidos, aoExpandir: expandirSegmento, aoAbrir: abrirCard, sufixoUrl, alturaVisivel, especiais, aoCriarEm: setCriando, comemoracoes: comemoracoesPorDia, celular };
+
+  const menuDaAgenda = (
+        <MenuLateral
+          embutido={celular}
+          aberto={menuAberto}
+          foco={foco}
+          aoMudarFoco={(v) => {
+            setFoco(v);
+            // Ao sair do foco a barra volta; o menu pode fechar.
+            if (!v) setMenuAberto(false);
+          }}
+          navegacao={foco && !celular ? navegacaoNoMenu : null}
+          atalhos={celular ? atalhosDoMenu : undefined}
+          celular={celular}
+          aoFechar={() => setMenuAberto(false)}
+          profissionais={profissionais}
+          semProfissionais={!!pessoal}
+          ocultos={ocultos}
+          aoAlternar={alternarProfissional}
+          aoMostrarTodos={() => setEscolhaDeColunas((atual) => ({ ...atual, ...Object.fromEntries(profissionais.map((p) => [p.id, true])) }))}
+          planos={planos}
+          tituloDaLegenda={coresPorStatus ? "Status" : "Planos"}
+          corPor={corPor}
+          aoMudarCorPor={coresParaAlternar && !coresDoStatus ? setCorPor : undefined}
+          compactar={compactar}
+          aoCompactar={(v) => {
+            setCompactar(v);
+            setExpandidos(new Set());
+          }}
+          mostrarDesmarcados={mostrarDesmarcados}
+          aoMostrarDesmarcados={setMostrarDesmarcados}
+          totalDeFiltros={totalDeFiltros}
+          aoLimparFiltros={() => setFiltros(FILTROS_VAZIOS)}
+          filtrosAvancados={
+            <FiltrosAvancados
+              filtros={filtros}
+              aoMudar={setFiltros}
+              modo={modoDoFiltro}
+              aoMudarModo={setModoDoFiltro}
+              ajustarAgenda={ajustarAgenda}
+              aoAjustarAgenda={setAjustarAgenda}
+              opcoes={opcoesDosFiltros}
+              semValores={!!pessoal || semValores}
+            />
+          }
+          opcoesDeVisao={
+            !pessoal && <>
+              <OpcaoVisao
+                aoEscolher={() => setMenuAberto(false)}
+                href={urlDaVisao.empilhada}
+                ativa={visaoEfetiva === "empilhada"}
+                rotulo="Empilhado"
+                descricao={modo === "semana" ? "Um dia abaixo do outro" : "Das 08h às 18h na tela"}
+                icone={<IconeEmpilhado />}
+              />
+              <OpcaoVisao
+                aoEscolher={() => setMenuAberto(false)}
+                href={urlDaVisao.ampliada}
+                ativa={visaoEfetiva === "ampliada"}
+                rotulo="Ampliado"
+                descricao="Linhas altas, horários livres mais claros"
+                icone={<IconeAmpliado />}
+              />
+              {modo === "semana" && !celular && (
+                <OpcaoVisao
+                  aoEscolher={() => setMenuAberto(false)}
+                  href={urlDaVisao.lado}
+                  ativa={ladoALado}
+                  rotulo="Lado a lado"
+                  descricao="A semana inteira numa tela"
+                  icone={<IconeLadoALado />}
+                />
+              )}
+            </>
+          }
+        />
+  );
+
+  // Filtros ativos e profissional isolado: na barra (computador) ou no topo (celular).
+  const chips = (
+    <>
+      {totalDeFiltros > 0 && (
+        <span role="status" aria-label="Filtros ativos" className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-accent-soft pr-1 pl-3 text-sm text-accent">
+          {totalDeFiltros}
+          <span className="max-sm:hidden">{totalDeFiltros === 1 ? " filtro ativo" : " filtros ativos"}</span>
+          <button type="button" onClick={() => setFiltros(FILTROS_VAZIOS)} aria-label="Limpar filtros" className="rounded-full px-2 py-1 text-xs font-medium hover:bg-accent/10">
+            <span className="max-sm:hidden">Limpar filtros</span>
+            <span className="sm:hidden" aria-hidden>✕</span>
+          </button>
+        </span>
+      )}
+
+      {isolado && (
+        <span role="status" className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-accent-soft pr-1 pl-3 text-sm text-accent">
+          {nomeAbreviado(profissionais.find((p) => p.id === isolado.id)?.nome ?? "")}
+          <button type="button" onClick={desfazerIsolamento} aria-label="Mostrar os outros profissionais" className="rounded-full px-2 py-1 text-xs font-medium hover:bg-accent/10">
+            ✕
+          </button>
+        </span>
+      )}
+    </>
+  );
 
   const grade = (
     <ProvedorDeArraste aoSoltar={soltar} aoDica={(texto) => setAviso({ texto })} outros={pessoal?.outros}>
@@ -505,8 +713,14 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {plano.ativo && planejamento && <FaixaDoPlanejamento planejamento={plano} urlSair={planejamento.urlSair} aoAviso={(texto) => setAviso({ texto })} />}
 
+      {/* Celular: o topo em duas linhas (a barra abaixo é só do computador). */}
+      <CabecalhoDoCelular modo={modo} referencia={dias[0]} hoje={hoje} sufixo={sufixoUrl}>
+        {chips}
+        {lembretesDoPeriodo}
+      </CabecalhoDoCelular>
+
       {/* Barra: some no modo foco (via CSS, para valer já na primeira pintura). */}
-      <div data-barra-agenda className="flex shrink-0 flex-wrap items-center gap-3">
+      <div data-barra-agenda className="flex shrink-0 flex-wrap items-center gap-3 max-sm:hidden">
         <button
           type="button"
           onClick={() => setMenuAberto(true)}
@@ -514,45 +728,18 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
           aria-controls="menu-agenda"
           aria-label="Filtros"
           title="Filtros"
-          className="relative inline-flex size-9 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-black/5 transition hover:shadow"
+          className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-surface shadow-sm ring-1 ring-black/5 transition hover:shadow"
         >
           <IconeFiltros />
           <ContadorOcultos quantidade={ocultos.size} />
         </button>
 
-        {totalDeFiltros > 0 && (
-          <span role="status" aria-label="Filtros ativos" className="inline-flex h-9 items-center gap-1 rounded-full bg-accent-soft pr-1 pl-3 text-sm text-accent">
-            {totalDeFiltros === 1 ? "1 filtro ativo" : `${totalDeFiltros} filtros ativos`}
-            <button type="button" onClick={() => setFiltros(FILTROS_VAZIOS)} className="rounded-full px-2 py-1 text-xs font-medium hover:bg-accent/10">
-              Limpar filtros
-            </button>
-          </span>
-        )}
+        {chips}
 
         {/* Largura mínima: sem espaço, a navegação desce para a linha de baixo em vez de transbordar. */}
         <div className="min-w-[18rem] flex-1">{navegacao}</div>
 
-        <BotoesDeLembrete aniversarios={lembretes.proximos.aniversarios} comemoracoes={lembretes.proximos.comemoracoes} hoje={hoje} />
-
-        {alternarCalendario && (
-          <Link
-            href={alternarCalendario.href}
-            className="inline-flex h-9 items-center rounded-full bg-surface px-3 text-sm text-muted shadow-sm ring-1 ring-black/5 transition hover:text-foreground hover:shadow"
-          >
-            {alternarCalendario.rotulo}
-          </Link>
-        )}
-
-        {urlDoPlanejamento && (
-          <Link
-            href={urlDoPlanejamento}
-            title="Planejar mudanças na agenda sem alterar a agenda real"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-surface px-3 text-sm text-muted shadow-sm ring-1 ring-black/5 transition hover:text-foreground hover:shadow"
-          >
-            <IconePlanejamento />
-            Planejamento
-          </Link>
-        )}
+        {atalhos}
 
         <button
           type="button"
@@ -571,6 +758,8 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         ref={quadro}
         // Sinaliza que a altura já foi medida e a escala ajustada (usado pelos testes).
         data-altura-medida={alturaVisivel ? "" : undefined}
+        // A pinça dentro da grade é da agenda (ver gestos.ts), não ampliação da página.
+        style={{ touchAction: "pan-x pan-y" }}
         className={`relative min-h-[320px] flex-1 overflow-auto rounded-3xl bg-surface shadow-[0_1px_3px_rgba(0,0,0,0.04),0_8px_24px_-12px_rgba(0,0,0,0.08)] ${
           plano.ativo ? "ring-2 ring-amber-300" : "ring-1 ring-black/[0.04]"
         } ${
@@ -581,7 +770,7 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         {ladoALado ? (
           <VisaoLadoALado {...propsVisao} colunaUnica={!!pessoal} />
         ) : (
-          <VisaoEmpilhada modo={modo} ampliada={visaoEfetiva === "ampliada"} {...propsVisao} />
+          <VisaoEmpilhada modo={modo} ampliada={visaoEfetiva === "ampliada"} aoIsolar={celular && profissionais.length > 1 ? isolarProfissional : undefined} {...propsVisao} />
         )}
       </div>
 
@@ -624,82 +813,13 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
           }}
         />
       ) : (
-        <button type="button" onClick={() => setCriando(true)} aria-label="Novo atendimento" title="Novo atendimento" className={`fixed right-5 bottom-5 z-30 inline-flex ${ESTILO_DO_MAIS}`}>
+        <button type="button" onClick={() => setCriando(true)} aria-label="Novo atendimento" title="Novo atendimento" className={`fixed right-5 bottom-5 z-30 inline-flex max-sm:bottom-20 ${ESTILO_DO_MAIS}`}>
           <IconeMais />
         </button>
       )}
 
-      <MenuLateral
-        aberto={menuAberto}
-        foco={foco}
-        aoMudarFoco={(v) => {
-          setFoco(v);
-          // Ao sair do foco a barra volta; o menu pode fechar.
-          if (!v) setMenuAberto(false);
-        }}
-        navegacao={foco ? navegacaoNoMenu : null}
-        aoFechar={() => setMenuAberto(false)}
-        profissionais={profissionais}
-        semProfissionais={!!pessoal}
-        ocultos={ocultos}
-        aoAlternar={alternarProfissional}
-        aoMostrarTodos={() => setEscolhaDeColunas((atual) => ({ ...atual, ...Object.fromEntries(profissionais.map((p) => [p.id, true])) }))}
-        planos={planos}
-        tituloDaLegenda={coresPorStatus ? "Status" : "Planos"}
-        corPor={corPor}
-        aoMudarCorPor={coresParaAlternar && !coresDoStatus ? setCorPor : undefined}
-        compactar={compactar}
-        aoCompactar={(v) => {
-          setCompactar(v);
-          setExpandidos(new Set());
-        }}
-        mostrarDesmarcados={mostrarDesmarcados}
-        aoMostrarDesmarcados={setMostrarDesmarcados}
-        totalDeFiltros={totalDeFiltros}
-        aoLimparFiltros={() => setFiltros(FILTROS_VAZIOS)}
-        filtrosAvancados={
-          <FiltrosAvancados
-            filtros={filtros}
-            aoMudar={setFiltros}
-            modo={modoDoFiltro}
-            aoMudarModo={setModoDoFiltro}
-            ajustarAgenda={ajustarAgenda}
-            aoAjustarAgenda={setAjustarAgenda}
-            opcoes={opcoesDosFiltros}
-            semValores={!!pessoal || semValores}
-          />
-        }
-        opcoesDeVisao={
-          !pessoal && <>
-            <OpcaoVisao
-              aoEscolher={() => setMenuAberto(false)}
-              href={urlDaVisao.empilhada}
-              ativa={visaoEfetiva === "empilhada"}
-              rotulo="Empilhado"
-              descricao={modo === "semana" ? "Um dia abaixo do outro" : "Das 08h às 18h na tela"}
-              icone={<IconeEmpilhado />}
-            />
-            <OpcaoVisao
-              aoEscolher={() => setMenuAberto(false)}
-              href={urlDaVisao.ampliada}
-              ativa={visaoEfetiva === "ampliada"}
-              rotulo="Ampliado"
-              descricao="Linhas altas, horários livres mais claros"
-              icone={<IconeAmpliado />}
-            />
-            {modo === "semana" && (
-              <OpcaoVisao
-                aoEscolher={() => setMenuAberto(false)}
-                href={urlDaVisao.lado}
-                ativa={ladoALado}
-                rotulo="Lado a lado"
-                descricao="A semana inteira numa tela"
-                icone={<IconeLadoALado />}
-              />
-            )}
-          </>
-        }
-      />
+      {/* No celular, as opções da agenda ficam dentro do menu principal (MenuDoCelular). */}
+      {celular ? alvoNoMenuDoCelular && createPortal(menuDaAgenda, alvoNoMenuDoCelular) : menuDaAgenda}
 
       {selecionado && plano.ativo && lerIdNovo(selecionado) ? (
         <PainelDoNovo key={selecionado} planejamento={plano} id={selecionado} aoFechar={() => setSelecionado(null)} />
@@ -757,11 +877,22 @@ export function AgendaGrade({ dono, modo, visao, urlDaVisao, dias, hoje, profiss
         </>
       )}
 
+      {escolhaDeSobrepostos && (
+        <EscolhaDeSobrepostos
+          atendimentos={escolhaDeSobrepostos}
+          aoEscolher={(id) => {
+            setEscolhaDeSobrepostos(null);
+            setSelecionado(id);
+          }}
+          aoFechar={() => setEscolhaDeSobrepostos(null)}
+        />
+      )}
+
       {conectado && <span data-tempo-real hidden />}
       {aviso && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-full bg-foreground px-5 py-2.5 text-sm text-white shadow-lg"
+          className="fixed bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-4 rounded-full max-sm:bottom-36 bg-foreground px-5 py-2.5 text-sm text-white shadow-lg"
         >
           {aviso.texto}
           {aviso.desfazer && (
@@ -879,4 +1010,8 @@ function IconeRecolher() {
       <path d="M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+
+function semAssinatura() {
+  return () => {};
 }

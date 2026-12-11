@@ -57,7 +57,9 @@ export function ListaDeNotificacoes({ pendencias, avisos, conflitos, profissiona
   return (
     <>
       {!profissional && profissionais.length > 0 && (
-        <div role="radiogroup" aria-label="Profissional" className="flex flex-wrap gap-1.5">
+        // No celular, uma linha só que rola para o lado: com muitos profissionais, quebrar em
+        // linhas empurraria as notificações para fora da tela.
+        <div role="radiogroup" aria-label="Profissional" className="flex gap-1.5 max-sm:overflow-x-auto max-sm:pb-1 sm:flex-wrap">
           {[{ id: null, nome: "Todos" }, ...profissionais].map((p) => (
             <button
               key={p.id ?? "todos"}
@@ -65,7 +67,7 @@ export function ListaDeNotificacoes({ pendencias, avisos, conflitos, profissiona
               role="radio"
               aria-checked={escolhido === p.id}
               onClick={() => setFiltro(p.id)}
-              className={`rounded-full px-3 py-1.5 text-sm ring-1 transition ${escolhido === p.id ? "bg-surface font-medium shadow-sm ring-black/15" : "text-muted ring-black/5 hover:text-foreground"}`}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-sm whitespace-nowrap ring-1 transition ${escolhido === p.id ? "bg-surface font-medium shadow-sm ring-black/15" : "text-muted ring-black/5 hover:text-foreground"}`}
             >
               {p.nome}
             </button>

@@ -2,16 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { ehDataValida, hoje, inicioDoMes } from "@/lib/agenda/tempo";
-import { ehAdm } from "@/lib/auth/usuario";
 import { FORMAS, MOTIVOS_DE_BAIXA, type AtendimentoFinanceiro, type Forma, type MotivoDeBaixa } from "@/lib/financeiro/calculos";
 import { carregarPendentes } from "@/lib/financeiro/dados";
+import { financeiroLiberado } from "@/lib/financeiro/pin";
 import { createClient } from "@/lib/supabase/server";
 
 type Resultado = { ok: true } | { ok: false; erro: string };
 
 const SO_ADM: Resultado = {
   ok: false,
-  erro: "Apenas a direção tem acesso ao financeiro.",
+  // Também quando o PIN não foi digitado nesta entrada da aba.
+  erro: "Sem acesso ao financeiro. Entre de novo na aba e digite o PIN.",
 };
 
 function revalidar() {
@@ -20,14 +21,14 @@ function revalidar() {
 
 /** Realizados e faltas com valor em aberto, de um paciente ou de um plano. */
 export async function atendimentosPendentes(filtro: { pacienteId?: string; planoId?: string }): Promise<AtendimentoFinanceiro[]> {
-  if (!(await ehAdm())) return [];
+  if (!(await financeiroLiberado())) return [];
   if (!filtro.pacienteId && !filtro.planoId) return [];
   return carregarPendentes(filtro);
 }
 
 /** Pacientes (ativos e inativos), para a pesquisa do pagamento. */
 export async function pacientesParaPagamento(): Promise<{ id: string; nome: string }[]> {
-  if (!(await ehAdm())) return [];
+  if (!(await financeiroLiberado())) return [];
   const supabase = await createClient();
   const { data, error } = await supabase.from("pacientes").select("id, nome").order("nome").limit(5000);
   if (error) throw new Error("Não foi possível carregar os pacientes.");
@@ -45,7 +46,7 @@ export type NovoPagamento = {
 };
 
 export async function registrarPagamento(novo: NovoPagamento): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   if (!ehDataValida(novo.data)) return { ok: false, erro: "Informe a data." };
   if (!Number.isFinite(novo.valor) || novo.valor <= 0) return { ok: false, erro: "Informe o valor recebido." };
   if (!FORMAS.some((f) => f.valor === novo.forma)) return { ok: false, erro: "Escolha a forma de pagamento." };
@@ -83,7 +84,7 @@ export type NovaBaixa = {
 
 /** Baixa do saldo (glosa, desconto, perdão) em um ou vários atendimentos. */
 export async function darBaixa(b: NovaBaixa): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   if (!ehDataValida(b.data)) return { ok: false, erro: "Informe a data." };
   if (!MOTIVOS_DE_BAIXA.some((m) => m.valor === b.motivo)) return { ok: false, erro: "Escolha o motivo." };
   if (b.itens.length === 0) return { ok: false, erro: "Selecione ao menos um atendimento." };
@@ -109,7 +110,7 @@ export async function darBaixa(b: NovaBaixa): Promise<Resultado> {
 
 /** Desfaz uma baixa: o valor volta a ficar em aberto. */
 export async function excluirBaixa(id: string): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   const supabase = await createClient();
   const { error } = await supabase.from("baixas_atendimentos").delete().eq("id", id);
   if (error) return { ok: false, erro: "Não foi possível desfazer a baixa." };
@@ -119,7 +120,7 @@ export async function excluirBaixa(id: string): Promise<Resultado> {
 
 /** Tira o vínculo de um pagamento com um atendimento: o valor fica como crédito sem vínculo no pagamento. */
 export async function desvincularQuitacao(pagamentoId: string, atendimentoId: string): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   const supabase = await createClient();
   const { error } = await supabase.from("pagamentos_atendimentos").delete().eq("pagamento_id", pagamentoId).eq("atendimento_id", atendimentoId);
   if (error) return { ok: false, erro: "Não foi possível desvincular." };
@@ -128,7 +129,7 @@ export async function desvincularQuitacao(pagamentoId: string, atendimentoId: st
 }
 
 export async function excluirPagamento(id: string): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   const supabase = await createClient();
   const { error } = await supabase.from("pagamentos").delete().eq("id", id);
   if (error) return { ok: false, erro: "Não foi possível excluir o pagamento." };
@@ -167,7 +168,7 @@ const linhaDaDespesa = (d: DadosDaDespesa) => ({
 });
 
 export async function salvarDespesa(id: string | null, d: DadosDaDespesa): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   const erro = validarDespesa(d);
   if (erro) return { ok: false, erro };
   const supabase = await createClient();
@@ -223,7 +224,7 @@ export type DadosDaRecorrente = {
 
 /** Altera o modelo e os lançamentos ainda não pagos a partir deste mês. */
 export async function alterarRecorrente(id: string, d: DadosDaRecorrente): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   if (!d.descricao.trim()) return { ok: false, erro: "Informe a descrição." };
   if (!Number.isFinite(d.valor) || d.valor <= 0) return { ok: false, erro: "Informe o valor." };
   if (!Number.isInteger(d.dia) || d.dia < 1 || d.dia > 31) return { ok: false, erro: "O dia deve ser de 1 a 31." };
@@ -248,7 +249,7 @@ export async function alterarRecorrente(id: string, d: DadosDaRecorrente): Promi
 
 /** Marca como paga (na data dada) ou volta para em aberto (null). */
 export async function marcarDespesaPaga(id: string, pagaEm: string | null): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   if (pagaEm !== null && !ehDataValida(pagaEm)) return { ok: false, erro: "Data inválida." };
   const supabase = await createClient();
   const { error } = await supabase.from("despesas").update({ paga_em: pagaEm }).eq("id", id);
@@ -258,7 +259,7 @@ export async function marcarDespesaPaga(id: string, pagaEm: string | null): Prom
 }
 
 export async function excluirDespesa(id: string): Promise<Resultado> {
-  if (!(await ehAdm())) return SO_ADM;
+  if (!(await financeiroLiberado())) return SO_ADM;
   const supabase = await createClient();
   const { error } = await supabase.from("despesas").delete().eq("id", id);
   if (error) return { ok: false, erro: "Não foi possível excluir a despesa." };

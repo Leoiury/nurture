@@ -6,7 +6,9 @@ import { LogoHorizontal } from "../marca";
 import { AjudaAgendaAntiga } from "./ajuda-agenda-antiga";
 import { NavPrincipal } from "./nav-principal";
 import { contarNotificacoes } from "./notificacoes/dados";
+import { TrancaDoFinanceiro } from "./financeiro/tranca-do-financeiro";
 import { FaixaVerComo } from "./ver-como/faixa-ver-como";
+import { MenuDoCelular } from "./menu-do-celular";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const usuario = await usuarioAtual();
@@ -32,7 +34,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     // Altura fixa da janela: as páginas ocupam o espaço restante (a agenda se ajusta a ele).
     <div className="flex h-dvh flex-col">
       {usuario.vendoComo && <FaixaVerComo nome={usuario.nome} perfil={usuario.perfil} />}
-      <header data-cabecalho-app className="faixa-da-marca relative flex shrink-0 items-center justify-between gap-3 bg-surface px-4 py-2 sm:gap-4 sm:px-6">
+      {/* PIN do financeiro: tranca ao sair da aba. */}
+      {usuario.perfil === "adm" && <TrancaDoFinanceiro />}
+      {/* No celular o cabeçalho dá lugar ao menu em tela inteira (MenuDoCelular). */}
+      <header data-cabecalho-app className="faixa-da-marca relative flex shrink-0 max-sm:hidden items-center justify-between gap-3 bg-surface px-4 py-2 sm:gap-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3 sm:gap-6">
           {/* No celular, o nome some para o menu caber ("Agenda" leva ao mesmo lugar). */}
           <Link href="/agenda" className="hidden shrink-0 sm:inline">
@@ -82,7 +87,16 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </form>
         </div>
       </header>
-      <main className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</main>
+      {/* No celular, espaço no fim das páginas para o botão do menu não cobrir o conteúdo (a agenda ocupa a tela toda). */}
+      <main className="flex min-h-0 flex-1 flex-col overflow-auto max-sm:pb-20 max-sm:has-[[data-agenda]]:pb-0">{children}</main>
+      <MenuDoCelular
+        perfil={usuario.perfil}
+        pendentes={contagem.total}
+        nome={usuario.nome}
+        desenvolvedor={usuario.desenvolvedor}
+        configuracoes={usuario.perfil === "adm" ? "/configuracoes/planos" : usuario.perfil === "limitado" ? "/configuracoes/tipos" : null}
+        logo={<LogoHorizontal className="h-9 w-auto" />}
+      />
       {/* Profissional com conflitos da agenda antiga: pedido de ajuda ao abrir o app. */}
       {usuario.perfil === "profissional" && <AjudaAgendaAntiga quantidade={contagem.conflitos} />}
     </div>

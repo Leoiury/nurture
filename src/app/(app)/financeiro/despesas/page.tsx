@@ -1,10 +1,12 @@
 import { hoje } from "@/lib/agenda/tempo";
 import { CATEGORIAS_SUGERIDAS, mesDaUrl } from "@/lib/financeiro/calculos";
 import { carregarCategorias, carregarDespesasDoMes, carregarRecorrentes } from "@/lib/financeiro/dados";
+import { financeiroLiberado } from "@/lib/financeiro/pin";
 import { CabecalhoDoFinanceiro } from "../comum";
 import { Despesas } from "./despesas";
 
 export default async function DespesasPage({ searchParams }: PageProps<"/financeiro/despesas">) {
+  if (!(await financeiroLiberado())) return null; // PIN (ver o layout)
   const mes = mesDaUrl((await searchParams).mes);
   const [despesas, usadas, recorrentes] = await Promise.all([
     carregarDespesasDoMes(mes),

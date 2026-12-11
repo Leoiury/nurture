@@ -3,10 +3,12 @@
 import { ROTULO_TIPO_DIA, semExpediente, type DiaEspecial } from "@/lib/agenda/feriados";
 
 /** "Feriado · Natal" — o primeiro da lista é o mais restritivo; os demais vão no tooltip. */
-export function EtiquetaDiaEspecial({ dias, compacta = false }: { dias: DiaEspecial[] | undefined; compacta?: boolean }) {
+/** soIcone: celular, no cabeçalho estreito da semana (o nome fica no title e na visão do dia). */
+export function EtiquetaDiaEspecial({ dias, compacta = false, soIcone = false }: { dias: DiaEspecial[] | undefined; compacta?: boolean; soIcone?: boolean }) {
   if (!dias?.length) return null;
   const [principal] = dias;
   const titulo = dias.map((d) => `${ROTULO_TIPO_DIA[d.tipo]}: ${d.nome}`).join(" · ");
+  if (soIcone) return <span title={titulo} aria-label={titulo} className="size-2.5 shrink-0 rounded-full bg-amber-400 ring-2 ring-amber-100" />;
   return (
     <span
       title={titulo}

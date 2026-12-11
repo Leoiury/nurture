@@ -89,7 +89,7 @@ export function ListaDePacientes({ pacientes, visao, semPlano }: { pacientes: Pa
           placeholder="Buscar por nome do paciente ou responsável"
           aria-label="Buscar paciente"
           autoFocus
-          className={`${entrada} max-w-md flex-1`}
+          className={`${entrada} min-w-0 max-w-md flex-1 max-sm:basis-full`}
         />
         {totalInativos > 0 && (
           <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">

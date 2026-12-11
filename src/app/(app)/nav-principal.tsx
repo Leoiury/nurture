@@ -23,12 +23,19 @@ const ITENS_PROFISSIONAL = [
 // Financeiro: só a direção.
 const ITENS_ADM = [{ href: "/financeiro", rotulo: "Financeiro" }];
 
-export function NavPrincipal({ perfil, pendentes = 0 }: { perfil: "adm" | "limitado" | "profissional"; pendentes?: number }) {
+export type Perfil = "adm" | "limitado" | "profissional";
+
+/** Itens do menu principal de cada perfil (também no menu do celular). */
+export function itensDoMenu(perfil: Perfil) {
+  return perfil === "profissional" ? ITENS_PROFISSIONAL : perfil === "adm" ? [...ITENS, ...ITENS_ADM] : ITENS;
+}
+
+export function NavPrincipal({ perfil, pendentes = 0 }: { perfil: Perfil; pendentes?: number }) {
   const caminho = usePathname();
   return (
     // No celular, se não couber, só o menu rola (não a página).
     <nav className="flex min-w-0 gap-3 overflow-x-auto text-sm whitespace-nowrap sm:gap-4">
-      {(perfil === "profissional" ? ITENS_PROFISSIONAL : perfil === "adm" ? [...ITENS, ...ITENS_ADM] : ITENS).map((i) => {
+      {itensDoMenu(perfil).map((i) => {
         const ativo = caminho === i.href || caminho.startsWith(`${i.href}/`);
         return (
           <Link

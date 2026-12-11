@@ -38,8 +38,15 @@ export function IconeEstrela({ tamanho = 16 }: { tamanho?: number }) {
 }
 
 /** Estrela + nome(s) no cabeçalho do dia. */
-export function EtiquetaComemoracao({ nomes, compacta = false }: { nomes: string[] | undefined; compacta?: boolean }) {
+/** soIcone: celular, no cabeçalho estreito da semana (o nome fica no title e na visão do dia). */
+export function EtiquetaComemoracao({ nomes, compacta = false, soIcone = false }: { nomes: string[] | undefined; compacta?: boolean; soIcone?: boolean }) {
   if (!nomes?.length) return null;
+  if (soIcone)
+    return (
+      <span title={`Data comemorativa: ${nomes.join(" · ")}`} aria-label={`Data comemorativa: ${nomes.join(" · ")}`} data-comemoracao className="inline-flex shrink-0 rounded-full bg-violet-100 p-0.5 text-violet-900">
+        <IconeEstrela tamanho={10} />
+      </span>
+    );
   return (
     <span
       title={`Data comemorativa: ${nomes.join(" · ")}`}
@@ -60,9 +67,10 @@ const quando = (data: string, hoje: string) => {
   return `${nomeCurtoDoDia(data)} ${d}/${m}`;
 };
 
-type Props = { aniversarios: Aniversario[]; comemoracoes: Comemoracao[]; hoje: string };
+/** alinharAEsquerda: no menu lateral (celular), a lista abre para a direita. */
+type Props = { aniversarios: Aniversario[]; comemoracoes: Comemoracao[]; hoje: string; alinharAEsquerda?: boolean };
 
-export function BotoesDeLembrete({ aniversarios, comemoracoes, hoje }: Props) {
+export function BotoesDeLembrete({ aniversarios, comemoracoes, hoje, alinharAEsquerda = false }: Props) {
   const [aberto, setAberto] = useState<"aniversarios" | "comemoracoes" | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
 
@@ -104,7 +112,7 @@ export function BotoesDeLembrete({ aniversarios, comemoracoes, hoje }: Props) {
         <div
           role="dialog"
           aria-label={aberto === "aniversarios" ? "Próximos aniversários" : "Próximas datas comemorativas"}
-          className="absolute top-full right-0 z-40 mt-2 w-72 rounded-2xl bg-surface p-3 text-sm shadow-xl ring-1 ring-black/10"
+          className={`absolute top-full z-40 mt-2 w-72 max-w-[calc(100vw-3rem)] ${alinharAEsquerda ? "left-0" : "right-0"} rounded-2xl bg-surface p-3 text-sm shadow-xl ring-1 ring-black/10`}
         >
           <p className="mb-2 text-xs font-semibold tracking-wide text-muted uppercase">
             {aberto === "aniversarios" ? "Aniversários" : "Datas comemorativas"} · próximos {ANTECEDENCIA_DIAS} dias

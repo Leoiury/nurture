@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { extrato, mesDaUrl } from "@/lib/financeiro/calculos";
 import { carregarDespesasPagasNoMes, carregarPagamentosDoMes } from "@/lib/financeiro/dados";
+import { financeiroLiberado } from "@/lib/financeiro/pin";
 import { CabecalhoDoFinanceiro, dataCurta, mesNaUrl, moeda } from "../comum";
 import { EstadoVazio } from "@/app/marca";
 
 // Entradas (pagamentos recebidos) e saídas (despesas pagas) do mês, em ordem de data.
 export default async function ExtratoPage({ searchParams }: PageProps<"/financeiro/extrato">) {
+  if (!(await financeiroLiberado())) return null; // PIN (ver o layout)
   const mes = mesDaUrl((await searchParams).mes);
   const [pagamentos, despesas] = await Promise.all([carregarPagamentosDoMes(mes), carregarDespesasPagasNoMes(mes)]);
   const linhas = extrato(pagamentos, despesas);

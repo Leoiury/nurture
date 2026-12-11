@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { abrirAtendimento, criarAtendimento, diaDaSemanaAtual, painelDetalhes } from "./ajudantes";
+import { abrirAtendimento, irAoFinanceiro, criarAtendimento, diaDaSemanaAtual, painelDetalhes } from "./ajudantes";
 
 test("financeiro: realizado aparece a receber, pagamento quita e entra no extrato; despesa paga sai", async ({ page }) => {
   const n = Date.now();
@@ -20,7 +20,7 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   await page.goto("/agenda");
   await page.getByRole("link", { name: "Financeiro" }).click();
   await expect(page.getByRole("heading", { name: "Financeiro" })).toBeVisible();
-  await page.goto(`/financeiro?mes=${mes}`);
+  await irAoFinanceiro(page, `/financeiro?mes=${mes}`);
   const resumo = page.getByRole("region", { name: "Resumo do mês" });
   await expect(resumo).toContainText("Esperado no mês");
   await expect(resumo).toContainText("Realizados");
@@ -35,14 +35,14 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   await expect(page.getByRole("status", { name: "Totais" })).toContainText("A receber:R$ 120,00");
 
   // A receber por plano → mesma lista, agrupada por plano e só em aberto.
-  await page.goto(`/financeiro?mes=${mes}`);
+  await irAoFinanceiro(page, `/financeiro?mes=${mes}`);
   await page.locator("[data-card=a-receber]").click();
   await expect(page.getByLabel("Agrupar")).toHaveValue("plano");
   await expect(page.getByLabel("Pagamento")).toHaveValue("aberto");
   await expect(page.locator("[data-grupo=Unimed]")).toBeVisible();
 
   // Não pagos → pagamentos; registrar o pagamento do paciente quita o atendimento.
-  await page.goto(`/financeiro?mes=${mes}`);
+  await irAoFinanceiro(page, `/financeiro?mes=${mes}`);
   await page.locator("[data-card=nao-pagos]").click();
   await expect(page).toHaveURL(/aba=nao-pagos/);
   const linha = page.locator(`[data-paciente="${nome}"]`);
@@ -56,14 +56,14 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   await expect(linha).toHaveCount(0);
 
   await page.getByRole("link", { name: "Registrados" }).click();
-  if (mesDeHoje !== mes) await page.goto(`/financeiro/pagamentos?mes=${mesDeHoje}`);
+  if (mesDeHoje !== mes) await irAoFinanceiro(page, `/financeiro/pagamentos?mes=${mesDeHoje}`);
   const registrados = page.getByRole("list", {
     name: "Pagamentos registrados",
   });
   await expect(registrados.getByRole("listitem").filter({ hasText: nome })).toContainText("quita 1 atendimento");
 
   // Despesa paga.
-  await page.goto(`/financeiro/despesas?mes=${mes}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes}`);
   await page.getByRole("button", { name: "Nova despesa" }).click();
   const despesa = page.getByRole("form", { name: "Nova despesa" });
   await despesa.getByLabel("Descrição").fill(`Aluguel teste ${n}`);
@@ -78,7 +78,7 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
   await expect(item.getByRole("button", { name: /Paga em/ })).toBeVisible();
 
   // Extrato: a entrada e a saída (as duas com a data de hoje). Recebido → extrato.
-  await page.goto(`/financeiro?mes=${mesDeHoje}`);
+  await irAoFinanceiro(page, `/financeiro?mes=${mesDeHoje}`);
   await page.locator("[data-card=recebido]").click();
   await expect(page).toHaveURL(/\/financeiro\/extrato/);
   await expect(page.locator("tr[data-tipo=entrada]").filter({ hasText: nome })).toContainText("+ R$ 120,00");
@@ -86,16 +86,16 @@ test("financeiro: realizado aparece a receber, pagamento quita e entra no extrat
 
   // Limpeza: excluir o pagamento devolve o atendimento para "em aberto".
   page.on("dialog", (d) => void d.accept());
-  await page.goto(`/financeiro/pagamentos?mes=${mesDeHoje}`);
+  await irAoFinanceiro(page, `/financeiro/pagamentos?mes=${mesDeHoje}`);
   await page
     .getByRole("listitem")
     .filter({ hasText: nome })
     .getByRole("button", { name: /Excluir pagamento/ })
     .click();
   await expect(page.getByRole("listitem").filter({ hasText: nome })).toHaveCount(0);
-  await page.goto(`/financeiro/pagamentos?mes=${mes}&aba=nao-pagos`);
+  await irAoFinanceiro(page, `/financeiro/pagamentos?mes=${mes}&aba=nao-pagos`);
   await expect(page.locator(`[data-paciente="${nome}"]`)).toContainText("R$ 120,00");
-  await page.goto(`/financeiro/despesas?mes=${mes}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes}`);
   await page.getByRole("button", { name: `Excluir Aluguel teste ${n}` }).click();
   await expect(page.locator(`[data-despesa="Aluguel teste ${n}"]`)).toHaveCount(0);
 });
@@ -113,7 +113,7 @@ test("financeiro em lote: seleciona vários, um pagamento quita todos, baixa (gl
   }
 
   // Em aberto de todos os meses: busca e seleciona os dois primeiros; um pagamento (Unimed) quita os dois.
-  await page.goto("/financeiro/atendimentos?periodo=aberto");
+  await irAoFinanceiro(page, "/financeiro/atendimentos?periodo=aberto");
   await expect(page.getByRole("heading", { name: "Em aberto de todos os meses" })).toBeVisible();
   await page.getByLabel("Buscar paciente").fill(`Lote ${n}`);
   await expect(page.getByRole("row", { name: new RegExp(caio) })).toBeVisible();
@@ -156,9 +156,9 @@ test("financeiro em lote: seleciona vários, um pagamento quita todos, baixa (gl
   await expect(painel.getByRole("status")).toHaveText("Atendimento desmarcado.");
 
   // A revisar: desvincular deixa o valor como crédito sem vínculo no pagamento.
-  await page.goto("/financeiro");
+  await irAoFinanceiro(page, "/financeiro");
   await expect(page.getByRole("alert").filter({ hasText: "Revisar" })).toBeVisible();
-  await page.goto(`/financeiro/pagamentos?mes=${diaDaSemanaAtual(1).slice(0, 7)}&aba=revisar`);
+  await irAoFinanceiro(page, `/financeiro/pagamentos?mes=${diaDaSemanaAtual(1).slice(0, 7)}&aba=revisar`);
   const item = page.locator(`[data-revisar="${ana}"]`);
   await expect(item).toContainText("não está mais como realizado");
   await item.getByRole("button", { name: "Desvincular" }).click();
@@ -166,12 +166,12 @@ test("financeiro em lote: seleciona vários, um pagamento quita todos, baixa (gl
 
   // Limpeza: excluir o pagamento e desfazer a baixa.
   const hojeMes = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7);
-  await page.goto(`/financeiro/pagamentos?mes=${hojeMes}`);
+  await irAoFinanceiro(page, `/financeiro/pagamentos?mes=${hojeMes}`);
   const pagamento = page.getByRole("listitem").filter({ hasText: `lote ${n}` });
   await expect(pagamento).toContainText(`${"R$ 120,00"} sem vínculo`);
   await pagamento.getByRole("button", { name: /Excluir pagamento/ }).click();
   await expect(pagamento).toHaveCount(0);
-  await page.goto(`/financeiro/pagamentos?mes=${hojeMes}&aba=baixas`);
+  await irAoFinanceiro(page, `/financeiro/pagamentos?mes=${hojeMes}&aba=baixas`);
   const desfazer = page.getByRole("listitem").filter({ hasText: caio });
   await desfazer.getByRole("button", { name: "Desfazer" }).click();
   await expect(desfazer).toHaveCount(0);

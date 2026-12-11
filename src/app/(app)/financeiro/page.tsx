@@ -7,11 +7,13 @@ import {
   carregarQuitacoesARevisar,
   carregarTotalEmAberto,
 } from "@/lib/financeiro/dados";
+import { financeiroLiberado } from "@/lib/financeiro/pin";
 import { CabecalhoDoFinanceiro, Seta, mesNaUrl, moeda } from "./comum";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export default async function FinanceiroPage({ searchParams }: PageProps<"/financeiro">) {
+  if (!(await financeiroLiberado())) return null; // PIN (ver o layout)
   const mes = mesDaUrl((await searchParams).mes);
   const [atendimentos, pagamentos, despesas, emAberto, aRevisar] = await Promise.all([
     carregarAtendimentosDoMes(mes),

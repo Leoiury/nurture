@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { irAoFinanceiro } from "./ajudantes";
 
 /** Mês atual + n, como AAAA-MM (fuso da clínica). */
 function mes(n: number): string {
@@ -17,7 +18,7 @@ test("despesa recorrente: lança todo mês, exclusão não volta, edição e enc
   const nome = `Internet ${Date.now()}`;
 
   // Criada no mês passado, dia 31: em mês de 30 dias cai no dia 30.
-  await page.goto(`/financeiro/despesas?mes=${mes(-1)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(-1)}`);
   await page.getByRole("button", { name: "Nova despesa" }).click();
   const form = page.getByRole("form", { name: "Nova despesa" });
   await form.getByLabel("Descrição").fill(nome);
@@ -31,13 +32,13 @@ test("despesa recorrente: lança todo mês, exclusão não volta, edição e enc
 
   // Já lançada neste mês e no seguinte (ao abrir).
   for (const m of [mes(0), mes(1)]) {
-    await page.goto(`/financeiro/despesas?mes=${m}`);
+    await irAoFinanceiro(page, `/financeiro/despesas?mes=${m}`);
     await expect(despesa(page, nome)).toContainText(`28/${m.slice(5, 7)}`);
     await expect(despesa(page, nome)).toContainText("R$ 100,00");
   }
 
   // Excluir o lançamento de um mês: não volta ao reabrir.
-  await page.goto(`/financeiro/despesas?mes=${mes(0)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(0)}`);
   await despesa(page, nome)
     .getByRole("button", { name: `Excluir ${nome}` })
     .click();
@@ -54,21 +55,21 @@ test("despesa recorrente: lança todo mês, exclusão não volta, edição e enc
   await edicao.getByLabel("Valor").fill("120");
   await edicao.getByRole("button", { name: "Salvar" }).click();
   await expect(edicao).toBeHidden();
-  await page.goto(`/financeiro/despesas?mes=${mes(1)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(1)}`);
   await expect(despesa(page, nome)).toContainText("R$ 120,00");
-  await page.goto(`/financeiro/despesas?mes=${mes(-1)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(-1)}`);
   await expect(despesa(page, nome)).toContainText("R$ 100,00");
 
   // Encerrar neste mês: o lançamento do mês seguinte (não pago) sai.
-  await page.goto(`/financeiro/despesas?mes=${mes(0)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(0)}`);
   await recorrente.getByRole("button", { name: "Encerrar" }).click();
   await expect(recorrente).toContainText("até");
-  await page.goto(`/financeiro/despesas?mes=${mes(1)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(1)}`);
   await expect(page.getByRole("heading", { name: "Despesas", exact: true })).toBeVisible();
   await expect(despesa(page, nome)).toHaveCount(0);
 
   // Limpeza do mês passado.
-  await page.goto(`/financeiro/despesas?mes=${mes(-1)}`);
+  await irAoFinanceiro(page, `/financeiro/despesas?mes=${mes(-1)}`);
   await despesa(page, nome)
     .getByRole("button", { name: `Excluir ${nome}` })
     .click();

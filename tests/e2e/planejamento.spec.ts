@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { cadastrarPacienteNovo, cardDoPaciente, criarAtendimento, diaDaSemanaAtual, painelNovo } from "./ajudantes";
+import { cadastrarPacienteNovo, cardDoPaciente, clicarNoCard, criarAtendimento, diaDaSemanaAtual, painelNovo } from "./ajudantes";
 
 // O rascunho do planejamento é único: estes testes rodam em sequência.
 test.describe.configure({ mode: "serial" });
@@ -128,7 +128,7 @@ test("se a agenda real mudou, nada é aplicado e a alteração em conflito é ap
 
   // No planejamento: desmarcar.
   await abrirPlanejamento(page);
-  await cardDoPaciente(page, nome).dispatchEvent("click");
+  await clicarNoCard(page, nome);
   const detalhes = page.getByRole("dialog", { name: "Detalhes do atendimento" });
   await detalhes.getByRole("button", { name: "Desmarcar" }).click();
   await detalhes.getByRole("radio", { name: "Paciente desmarcou" }).click();

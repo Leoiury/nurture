@@ -7,10 +7,12 @@ import {
   carregarPlanos,
   carregarQuitacoesARevisar,
 } from "@/lib/financeiro/dados";
+import { financeiroLiberado } from "@/lib/financeiro/pin";
 import { CabecalhoDoFinanceiro } from "../comum";
 import { Pagamentos, type Aba } from "./pagamentos";
 
 export default async function PagamentosPage({ searchParams }: PageProps<"/financeiro/pagamentos">) {
+  if (!(await financeiroLiberado())) return null; // PIN (ver o layout)
   const params = await searchParams;
   const mes = mesDaUrl(params.mes);
   const aba: Aba = (["nao-pagos", "baixas", "revisar"] as const).find((a) => a === params.aba) ?? "registrados";

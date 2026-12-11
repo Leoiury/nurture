@@ -5,8 +5,8 @@
 //
 // Proteção contra mudanças acidentais:
 // - mouse: só arrasta com Shift pressionado; sem a tecla, mostra uma dica;
-// - toque: é preciso manter o dedo parado sobre o card por um instante; mexer o
-//   dedo antes disso é rolagem normal da tela.
+// - toque: não arrasta (segurar e arrastar atrapalhava a rolagem); remarca-se pelo
+//   painel do atendimento.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { AtendimentoAgenda } from "@/lib/agenda/dados";
@@ -23,7 +23,6 @@ type Estado = {
   deslocamentoY: number;
   inicioX: number;
   inicioY: number;
-  toque: boolean;
   /** Mouse sem tecla modificadora: não arrasta. "avisado": a dica já foi mostrada. */
   bloqueado: false | true | "avisado";
   ativo: boolean;
@@ -59,10 +58,6 @@ export const comModificador = (e: { shiftKey: boolean }) => e.shiftKey;
 
 /** Distância mínima (px) para um clique virar arraste. */
 const LIMIAR = 6;
-/** Toque: quanto o dedo pode se mexer enquanto segura (mais que isso é rolagem). */
-export const TOLERANCIA_DO_TOQUE = 10;
-/** Toque: tempo segurando para liberar o arraste / a marcação. */
-export const TEMPO_DE_TOQUE_LONGO = 450;
 
 export const DICA_ARRASTAR = "Para mover um atendimento, segure Shift enquanto arrasta.";
 
@@ -86,7 +81,6 @@ export function ProvedorDeArraste({ children, aoSoltar, aoDica, outros = SEM_OUT
   }, []);
   const colunas = useRef(new Map<string, Geometria>());
   const suprimir = useRef(false);
-  const toqueLongo = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aoSoltarRef = useRef(aoSoltar);
   const aoDicaRef = useRef(aoDica);
   useEffect(() => {
@@ -113,40 +107,25 @@ export function ProvedorDeArraste({ children, aoSoltar, aoDica, outros = SEM_OUT
     return { dia, profissionalId, minuto };
   }, []);
 
-  const pararToqueLongo = useCallback(() => {
-    if (toqueLongo.current) clearTimeout(toqueLongo.current);
-    toqueLongo.current = null;
-  }, []);
-
   const iniciar = useCallback(
     (e: PointerEvent<HTMLElement>, atendimento: AtendimentoAgenda, de: string) => {
-      const toque = e.pointerType !== "mouse";
-      if (!toque && e.button !== 0) return;
-      const liberado = toque || comModificador(e);
-      if (!toque && liberado) e.preventDefault(); // Shift+clique não seleciona texto
+      // Toque (dedo ou caneta): sem arraste; o toque só abre o card.
+      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      const liberado = comModificador(e);
+      if (liberado) e.preventDefault(); // Shift+clique não seleciona texto
       const novo: Estado = {
         atendimento,
         de,
         deslocamentoY: e.clientY - e.currentTarget.getBoundingClientRect().top,
         inicioX: e.clientX,
         inicioY: e.clientY,
-        toque,
         bloqueado: !liberado,
         ativo: false,
         alvo: null,
       };
       setEstado(novo);
-      if (toque) {
-        if (toqueLongo.current) clearTimeout(toqueLongo.current);
-        toqueLongo.current = setTimeout(() => {
-          toqueLongo.current = null;
-          if (estadoRef.current !== novo) return; // o dedo saiu ou rolou a tela
-          navigator.vibrate?.(15);
-          setEstado({ ...novo, ativo: true, alvo: alvoEm(novo.inicioX, novo.inicioY, novo) });
-        }, TEMPO_DE_TOQUE_LONGO);
-      }
     },
-    [setEstado, alvoEm],
+    [setEstado],
   );
 
   // Enquanto há um arraste (ou candidato a arraste), acompanha o ponteiro na janela.
@@ -159,14 +138,6 @@ export function ProvedorDeArraste({ children, aoSoltar, aoDica, outros = SEM_OUT
       if (!e) return;
       if (!e.ativo) {
         const distancia = Math.hypot(ev.clientX - e.inicioX, ev.clientY - e.inicioY);
-        if (e.toque) {
-          // Mexeu o dedo antes do tempo: é rolagem, não arraste.
-          if (distancia > TOLERANCIA_DO_TOQUE) {
-            pararToqueLongo();
-            setEstado(null);
-          }
-          return;
-        }
         if (distancia <= LIMIAR) return;
         if (e.bloqueado) {
           if (e.bloqueado !== "avisado") {
@@ -182,7 +153,6 @@ export function ProvedorDeArraste({ children, aoSoltar, aoDica, outros = SEM_OUT
     };
     const soltar = () => {
       const e = estadoRef.current;
-      pararToqueLongo();
       setEstado(null);
       // Depois de arrastar (ou tentar arrastar sem a tecla), o clique não abre o card.
       if (!e?.ativo && e?.bloqueado !== "avisado") return;
@@ -191,36 +161,22 @@ export function ProvedorDeArraste({ children, aoSoltar, aoDica, outros = SEM_OUT
       if (e.ativo && e.alvo) aoSoltarRef.current(e.atendimento, e.de, e.alvo);
     };
     const cancelarPonteiro = () => {
-      pararToqueLongo();
       setEstado(null);
     };
     const cancelar = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") cancelarPonteiro();
     };
-    // Arrastando com o dedo, a tela não rola (o listener precisa ser não passivo).
-    const travarRolagem = (ev: TouchEvent) => {
-      if (estadoRef.current?.toque && estadoRef.current.ativo) ev.preventDefault();
-    };
-    // Segurar o dedo não abre o menu do navegador sobre o card.
-    const semMenu = (ev: Event) => {
-      if (estadoRef.current?.toque) ev.preventDefault();
-    };
-
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
     window.addEventListener("pointercancel", cancelarPonteiro);
     window.addEventListener("keydown", cancelar);
-    window.addEventListener("touchmove", travarRolagem, { passive: false });
-    window.addEventListener("contextmenu", semMenu);
     return () => {
       window.removeEventListener("pointermove", mover);
       window.removeEventListener("pointerup", soltar);
       window.removeEventListener("pointercancel", cancelarPonteiro);
       window.removeEventListener("keydown", cancelar);
-      window.removeEventListener("touchmove", travarRolagem);
-      window.removeEventListener("contextmenu", semMenu);
     };
-  }, [emAndamento, setEstado, alvoEm, pararToqueLongo]);
+  }, [emAndamento, setEstado, alvoEm]);
 
   // Tecla modificadora: prévia de "novo atendimento" e cursor de arrastar.
   const [modificador, setModificador] = useState(false);

@@ -53,7 +53,7 @@ export function Pagamentos({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Seções" className="flex gap-0.5 rounded-full bg-black/[0.04] p-1 text-sm">
+        <nav aria-label="Seções" className="flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-black/[0.04] p-1 text-sm">
           {(
             [
               ["registrados", "Registrados", `/financeiro/pagamentos?mes=${mes}`],
@@ -66,7 +66,7 @@ export function Pagamentos({
               key={v}
               href={href}
               aria-current={aba === v ? "page" : undefined}
-              className={`rounded-full px-4 py-1.5 ${aba === v ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-foreground"}`}
+              className={`shrink-0 rounded-full px-4 py-1.5 whitespace-nowrap ${aba === v ? "bg-surface font-medium shadow-sm" : "text-muted hover:text-foreground"}`}
             >
               {rotulo}
             </Link>
