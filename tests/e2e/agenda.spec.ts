@@ -39,7 +39,7 @@ test("semana atual mostra os atendimentos do seed", async ({ page }) => {
   await abrirAgenda(page);
   await expect(cards(page).first()).toBeVisible();
   expect(await cards(page).count()).toBeGreaterThan(20);
-  await expect(page.getByText("Hoje").first()).toBeVisible();
+  await expect(page.locator("[data-barra-agenda]").getByText("Hoje")).toBeVisible();
 });
 
 test("empilhado: 08:00–18:00 cabe na tela, inclusive com zoom", async ({ page }) => {

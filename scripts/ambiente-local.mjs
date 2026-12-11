@@ -56,3 +56,43 @@ const { error } = await db.auth.admin.createUser({
 });
 if (error && !/already|registered|exists/i.test(error.message)) throw error;
 console.log(`Usuário de teste: ${email} / ${senha}`);
+
+// Logins fixos para ver o app com cada perfil (dados fictícios, só no banco local).
+// Recriados a cada `npm run db:local:reset`; quem já existe fica como está.
+const PERFIS_LOCAIS = [
+  { email: "ana@nurture.local", senha: "ana-local-123", nome: "Ana Beatriz Costa", perfil: "profissional", profissional: "Ana Beatriz Costa" },
+  { email: "recepcao@nurture.local", senha: "recepcao-local-123", nome: "Recepção", perfil: "limitado" },
+  { email: "direcao@nurture.local", senha: "direcao-local-123", nome: "Direção", perfil: "adm", profissional: "Daniel Rocha" },
+  { email: "dev@nurture.local", senha: "dev-local-123", nome: "Desenvolvedor", perfil: "adm", desenvolvedor: true },
+];
+for (const p of PERFIS_LOCAIS) {
+  const { data, error: erro } = await db.auth.admin.createUser({
+    email: p.email,
+    password: p.senha,
+    email_confirm: true,
+    app_metadata: { perfil: p.perfil },
+    user_metadata: { nome: p.nome },
+  });
+  if (erro) {
+    if (!/already|registered|exists/i.test(erro.message)) throw erro;
+    continue;
+  }
+  const profissional = p.profissional && (await db.from("profissionais").select("id").eq("nome", p.profissional).maybeSingle()).data;
+  const { error: erroUsuario } = await db
+    .from("usuarios")
+    .update({ perfil: p.perfil, nome: p.nome, profissional_id: profissional?.id ?? null, ...(p.desenvolvedor ? { desenvolvedor: true } : {}) })
+    .eq("id", data.user.id);
+  if (erroUsuario) throw erroUsuario;
+  console.log(`Login local: ${p.email} / ${p.senha} (${p.nome})`);
+}
+
+// PIN do financeiro dos logins ADM locais (os testes digitam este; ver tests/e2e/ajudantes.ts).
+const PIN_LOCAL = "135790";
+for (const { email: e, senha: s } of [{ email, senha }, ...PERFIS_LOCAIS.filter((p) => p.perfil === "adm")]) {
+  const login = createClient(url, publica, { auth: { persistSession: false } });
+  const { error: erroLogin } = await login.auth.signInWithPassword({ email: e, password: s });
+  if (erroLogin) continue;
+  const { error: erroPin } = await login.rpc("criar_pin_financeiro", { p_pin: PIN_LOCAL });
+  if (!erroPin) console.log(`PIN do financeiro de ${e}: ${PIN_LOCAL}`);
+  else if (!/já foi criado|direção/.test(erroPin.message)) throw erroPin;
+}

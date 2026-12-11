@@ -121,7 +121,7 @@ export const FUNDO_DA_HORA_AMPLIADA = [
 /**
  * Posição horizontal de um card na coluna, com largura mínima e máxima.
  * Paralelos dividem a coluna; se não couberem na largura mínima, ficam em
- * cascata (sobrepostos) em vez de virarem tiras ilegíveis.
+ * um card só (ver sobrepostos.tsx) em vez de virarem tiras ilegíveis.
  */
 export function geometriaDoCard(faixa: number, faixas: number, min: number, max: number): { left: string; width: string } {
   if (faixas === 1) return { left: "0px", width: `min(100%, ${max}px)` };
@@ -268,4 +268,25 @@ export function useMostrarDesmarcados(): [boolean, (v: boolean) => void] {
     window.dispatchEvent(new Event(EVENTO_DESMARCADOS));
   }
   return [mostrar, definir];
+}
+
+// Celular ----------------------------------------------------------------------------
+// Mesma largura do "sm" do Tailwind: abaixo dela, a agenda usa medidas compactas.
+
+const CONSULTA_CELULAR = "(max-width: 639px)";
+
+function assinarCelular(aoMudar: () => void) {
+  const consulta = window.matchMedia(CONSULTA_CELULAR);
+  consulta.addEventListener("change", aoMudar);
+  return () => consulta.removeEventListener("change", aoMudar);
+}
+
+/** Tela de celular (no servidor e na hidratação, false). */
+export function useCelular(): boolean {
+  return useSyncExternalStore(assinarCelular, () => window.matchMedia(CONSULTA_CELULAR).matches, () => false);
+}
+
+/** Rótulo do eixo de horários: "08:00" no computador, "8h" no celular. */
+export function rotuloDaHora(minutos: number, celular: boolean): string {
+  return celular && minutos % 60 === 0 ? `${minutos / 60}h` : formatarHora(minutos);
 }

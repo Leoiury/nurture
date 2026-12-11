@@ -197,7 +197,7 @@ export function TelaDoAtendimento({ id, cabecalho, arquivos, guia, sessaoDaGuia,
         </Campo>
       </div>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 max-sm:pr-20 sm:px-6">
         <p role="status" className="pointer-events-auto rounded-full bg-surface/95 px-3 py-1.5 text-xs text-muted shadow-sm ring-1 ring-black/5 backdrop-blur">
           {emProposta
             ? (aviso ?? (proposta.pendente ? "Há uma proposta sua aguardando o profissional." : "Ver como: o texto não é guardado; envie como proposta."))

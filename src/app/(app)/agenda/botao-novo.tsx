@@ -35,7 +35,7 @@ export function BotaoNovo({ estilo, icone, aoAgendar, aoRealizarAvulso }: Props)
 
   return (
     <>
-      <div className="fixed right-5 bottom-5 z-30">
+      <div className="fixed right-5 bottom-5 z-30 max-sm:bottom-20">
         <MenuSuspenso rotulo="Novo atendimento" estilo={estilo} conteudoDoBotao={icone} paraCima>
           <button type="button" role="menuitem" onClick={aoAgendar} className={ITEM_DO_MENU}>
             Agendar um atendimento

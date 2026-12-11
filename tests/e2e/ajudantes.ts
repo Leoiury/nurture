@@ -1,4 +1,32 @@
+import { readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
 import { expect, type Locator, type Page } from "@playwright/test";
+
+const env = Object.fromEntries(
+  readFileSync(".env.development.local", "utf8")
+    .split(/\r?\n/)
+    .filter((l) => /^[A-Z_]+=/.test(l))
+    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+);
+const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+/**
+ * Exclui (logicamente) os atendimentos que execuções anteriores do mesmo teste deixaram:
+ * caem no mesmo horário e, sem espaço lado a lado, se juntam num card só, escondendo o novo.
+ */
+async function excluirSobras(nome: string) {
+  const prefixo = nome.replace(/\s*\d+$/, "");
+  if (prefixo === nome || prefixo.length < 5) return;
+  const { data: pacientes } = await admin.from("pacientes").select("id").like("nome", `${prefixo} %`);
+  const ids = (pacientes ?? []).map((p) => p.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    await admin
+      .from("atendimentos")
+      .update({ excluido_em: new Date().toISOString(), motivo_exclusao: "sobra de teste" })
+      .is("excluido_em", null)
+      .in("paciente_id", ids.slice(i, i + 100));
+  }
+}
 
 /** Dia da semana atual (0 = segunda … 4 = sexta) no fuso da clínica, como AAAA-MM-DD. */
 export function diaDaSemanaAtual(indice: number): string {
@@ -41,6 +69,7 @@ export async function cadastrarPacienteNovo(page: Page, nome: string) {
  * Com `sessoes`, cria uma série semanal.
  */
 export async function criarAtendimento(page: Page, opcoes: { nome: string; dia: number; hora: string; profissional?: number; sessoes?: number }) {
+  await excluirSobras(opcoes.nome);
   await abrirPainelNovo(page);
   await cadastrarPacienteNovo(page, opcoes.nome);
   await painelNovo(page).getByLabel("Profissionais").selectOption({ index: opcoes.profissional ?? 1 });
@@ -58,12 +87,23 @@ export async function criarAtendimento(page: Page, opcoes: { nome: string; dia: 
   await expect(cardDoPaciente(page, opcoes.nome)).toHaveCount(1);
 }
 
-/** Abre o painel de detalhes do atendimento do paciente. */
-export async function abrirAtendimento(page: Page, nome: string) {
+/**
+ * Clica no card do paciente e, se ele estiver em cascata (a escolha entre os do mesmo
+ * horário abre antes), escolhe o dele.
+ */
+export async function clicarNoCard(page: Page, nome: string) {
   // Aciona o card diretamente: no banco local, execuções anteriores deixam
   // atendimentos de teste no mesmo horário, e outro card pode ficar por cima
   // (em cascata, como deve). O clique continua passando pelo onClick real.
-  await cardDoPaciente(page, nome).dispatchEvent("click");
+  await cardDoPaciente(page, nome).first().dispatchEvent("click");
+  const escolha = page.getByRole("dialog", { name: "Atendimentos no mesmo horário" });
+  await expect(escolha.or(painelDetalhes(page))).toBeVisible();
+  if (await escolha.isVisible()) await escolha.getByRole("button", { name: new RegExp(nome) }).click();
+}
+
+/** Abre o painel de detalhes do atendimento do paciente. */
+export async function abrirAtendimento(page: Page, nome: string) {
+  await clicarNoCard(page, nome);
   await expect(painelDetalhes(page).getByRole("heading", { name: nome })).toBeVisible();
 }
 
@@ -126,4 +166,17 @@ export async function alternar(interruptor: Locator, ligado: boolean) {
   await interruptor.evaluate((el: HTMLInputElement, valor) => el.checked !== valor && el.click(), ligado);
   if (ligado) await expect(interruptor).toBeChecked();
   else await expect(interruptor).not.toBeChecked();
+}
+
+/** PIN do financeiro dos logins ADM locais (criado por scripts/ambiente-local.mjs). */
+export const PIN_LOCAL = "135790";
+
+/** Abre uma tela do financeiro, digitando o PIN se ele for pedido (a cada entrada na aba). */
+export async function irAoFinanceiro(page: Page, url: string) {
+  await page.goto(url);
+  const pin = page.getByLabel("PIN", { exact: true });
+  if (await pin.isVisible()) {
+    await pin.fill(PIN_LOCAL);
+    await expect(page.getByRole("region", { name: "PIN do financeiro" })).toBeHidden({ timeout: 15000 });
+  }
 }

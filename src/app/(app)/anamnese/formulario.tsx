@@ -112,7 +112,7 @@ export function FormularioDaAnamnese({ id, titulo, paciente, itensIniciais, obse
           <textarea id="observacoes" value={observacoes} rows={5} onChange={(e) => mudou(itens, e.target.value)} onBlur={() => void guardarAgora()} className={campo} />
         </section>
 
-        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur sm:px-6">
+        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur max-sm:pr-20 sm:px-6">
           <p role="status" className="mr-auto text-xs text-muted">
             {situacao === "guardando" ? "Guardando…" : situacao === "erro" ? "Não foi possível guardar. Vamos tentar de novo." : "Texto guardado"}
           </p>

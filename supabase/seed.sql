@@ -1,7 +1,7 @@
 -- Dados FICTÍCIOS para desenvolvimento e testes (banco local). Nenhum dado real.
 -- Roda automaticamente em `supabase start` (primeira vez) e `supabase db reset`.
 --
--- A agenda é gerada em relação à data de hoje (semana passada, atual e as duas
+-- A agenda é gerada em relação à data de hoje (seis semanas para trás, a atual e as duas
 -- próximas), então "Hoje" sempre mostra uma semana preenchida. A escolha de quem
 -- tem atendimento em cada horário é determinística (hash), não aleatória: o
 -- mesmo dia gera sempre a mesma agenda.
@@ -45,16 +45,16 @@ join profissionais p on
   or (t.nome ~* 'pedag' and p.especialidade ~* 'pedag|neuro')
   or (t.nome ~* 'nutri' and p.especialidade ~* 'nutri');
 
--- 48 pacientes com nomes inventados (combinação de listas) e plano variado.
+-- 210 pacientes (o tamanho da clínica) com nomes inventados (combinação de listas) e plano variado.
 insert into pacientes (nome, responsavel, data_nascimento, celular, plano_id)
 select
   (array['Alice','Bento','Cecília','Davi','Elena','Felipe','Giovana','Heitor','Isis','Joaquim','Laura','Miguel'])[1 + (g - 1) % 12]
-    || ' ' || (array['Andrade','Barros','Cardoso','Duarte'])[1 + (g - 1) / 12],
-  (array['Mariana','Paulo','Renata','Sérgio','Tatiana','Vinícius'])[1 + g % 6] || ' ' || (array['Andrade','Barros','Cardoso','Duarte'])[1 + (g - 1) / 12],
+    || ' ' || (array['Andrade','Barros','Cardoso','Duarte','Esteves','Fagundes','Gomes','Hoffmann','Klein','Lima','Moraes','Nogueira','Oliveira','Pereira','Ribeiro','Schmidt','Teixeira','Weber'])[1 + (g - 1) / 12],
+  (array['Mariana','Paulo','Renata','Sérgio','Tatiana','Vinícius'])[1 + g % 6] || ' ' || (array['Andrade','Barros','Cardoso','Duarte','Esteves','Fagundes','Gomes','Hoffmann','Klein','Lima','Moraes','Nogueira','Oliveira','Pereira','Ribeiro','Schmidt','Teixeira','Weber'])[1 + (g - 1) / 12],
   date '2014-01-01' + (g * 97) % 3650,
   '(49) 90000-' || lpad(g::text, 4, '0'),
   (select id from planos order by nome offset (g % 6) limit 1)
-from generate_series(1, 48) as g;
+from generate_series(1, 210) as g;
 
 -- Cadastros variados (nível cadastral): 1 em cada 3 completo, 1 em 3 sem CPF;
 -- o resto sem CPF, endereço e responsável (crítico).
@@ -80,7 +80,7 @@ novos as (
 insert into paciente_responsaveis (paciente_id, responsavel_id)
 select unnest(g.pacientes), n.id from grupos g join novos n on n.nome = g.nome;
 
--- Agenda: para cada profissional e dia útil, horários a cada 45 min (manhã e
+-- Agenda: seis semanas para trás, a atual e as duas próximas. Para cada profissional e dia útil, horários a cada 45 min (manhã e
 -- tarde, sem o almoço). Cerca de 60% dos horários ficam ocupados. Gerada numa
 -- tabela temporária e depois gravada em atendimentos + atendimento_profissionais.
 create temporary table agenda_gerada (
@@ -99,7 +99,7 @@ with
   profs as (select id, row_number() over (order by nome) as n, especialidade from profissionais),
   pacs as (select id, row_number() over (order by nome) as n, plano_id from pacientes),
   segunda as (select date_trunc('week', (now() at time zone 'America/Sao_Paulo'))::date as d),
-  dias as (select (select d from segunda) + s * 7 + wd as dia from generate_series(-1, 2) s, generate_series(0, 4) wd),
+  dias as (select (select d from segunda) + s * 7 + wd as dia from generate_series(-6, 2) s, generate_series(0, 4) wd),
   horarios as (select h from unnest(array['08:00','08:45','09:30','10:15','11:00','13:30','14:15','15:00','15:45','16:30']::time[]) h),
   vagas as (
     select p.id as profissional_id, p.n as pn, p.especialidade, dia, h,
@@ -109,7 +109,7 @@ with
   escolhidas as (
     select v.*, pac.id as paciente_id, pac.plano_id
     from vagas v
-    join pacs pac on pac.n = 1 + (v.sorteio / 10) % 48
+    join pacs pac on pac.n = 1 + (v.sorteio / 10) % 210
     where v.sorteio % 10 < 6
   )
 insert into agenda_gerada (profissional_id, paciente_id, plano_id, tipo_id, inicio, fim, valor, status)

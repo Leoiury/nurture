@@ -23,7 +23,7 @@ export function DecisaoDaProposta({ atendimentoId, propostaId, podeDecidir, pode
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 px-4 py-3 sm:px-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-end gap-3 px-4 py-3 max-sm:pr-20 sm:px-6">
       {erro && (
         <p role="alert" className="pointer-events-auto rounded-full bg-surface px-3 py-1.5 text-sm text-danger shadow-sm">
           {erro}

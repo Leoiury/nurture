@@ -182,6 +182,9 @@ test("ao arrastar, mostra em cinza os horários com outros e pergunta antes de m
   await page.goto(`/agenda?semana=${segunda}`);
   const card = cardDoPaciente(page, NOME_PACIENTE);
   await expect(card).toHaveCount(1);
+  // Mede só depois de a escala se ajustar à altura do quadro (antes, o card ainda muda de lugar).
+  await expect(page.locator("[data-altura-medida]")).toBeAttached();
+  await page.waitForTimeout(300);
 
   const caixa = (await card.boundingBox())!;
   const terca = (await page.locator(`[data-coluna="${somarDias(segunda, 1)}|${eu}"]`).boundingBox())!;

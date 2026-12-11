@@ -1704,6 +1704,38 @@ export type Database = {
         }
         Relationships: []
       }
+      pins_financeiro: {
+        Row: {
+          bloqueado_ate: string | null
+          criado_em: string
+          erros: number
+          pin_hash: string
+          usuario_id: string
+        }
+        Insert: {
+          bloqueado_ate?: string | null
+          criado_em?: string
+          erros?: number
+          pin_hash: string
+          usuario_id: string
+        }
+        Update: {
+          bloqueado_ate?: string | null
+          criado_em?: string
+          erros?: number
+          pin_hash?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pins_financeiro_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: true
+            referencedRelation: "usuarios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       planejamento: {
         Row: {
           atualizado_em: string
@@ -2132,6 +2164,32 @@ export type Database = {
           whatsapp?: string | null
         }
         Relationships: []
+      }
+      sessoes_financeiro: {
+        Row: {
+          liberado_ate: string
+          sessao_hash: string
+          usuario_id: string
+        }
+        Insert: {
+          liberado_ate: string
+          sessao_hash: string
+          usuario_id: string
+        }
+        Update: {
+          liberado_ate?: string
+          sessao_hash?: string
+          usuario_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sessoes_financeiro_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "pins_financeiro"
+            referencedColumns: ["usuario_id"]
+          },
+        ]
       }
       tipos_atendimento: {
         Row: {
@@ -2612,6 +2670,7 @@ export type Database = {
       }
     }
     Functions: {
+      adm_de_verdade: { Args: never; Returns: boolean }
       ajustar_valores_do_paciente: {
         Args: {
           p_area: string
@@ -2693,6 +2752,7 @@ export type Database = {
         }
         Returns: string
       }
+      criar_pin_financeiro: { Args: { p_pin: string }; Returns: undefined }
       criar_responsavel_do_paciente: {
         Args: {
           p_cpf: string
@@ -2803,6 +2863,7 @@ export type Database = {
         Returns: number
       }
       excluir_guia: { Args: { p_guia: string }; Returns: undefined }
+      financeiro_liberado: { Args: { p_sessao: string }; Returns: boolean }
       formatar_periodo: {
         Args: { fim: string; inicio: string }
         Returns: string
@@ -2830,6 +2891,10 @@ export type Database = {
         Args: { p_atendimento: string; p_conteudo: Json }
         Returns: undefined
       }
+      hash_da_sessao_do_financeiro: {
+        Args: { p_sessao: string }
+        Returns: string
+      }
       importar_agenda_legado: {
         Args: { p_linhas: Json; p_simular?: boolean }
         Returns: Json
@@ -2840,6 +2905,10 @@ export type Database = {
         Returns: string
       }
       lancar_despesas_recorrentes: { Args: { p_ate: string }; Returns: number }
+      liberar_financeiro: {
+        Args: { p_pin: string; p_sessao: string }
+        Returns: Json
+      }
       meu_profissional: { Args: never; Returns: string }
       modificado_no_app: {
         Args: { p_id: string; p_importado_em: string }
@@ -2881,6 +2950,7 @@ export type Database = {
         Args: { p_perfil: string }
         Returns: Database["public"]["Enums"]["perfil_usuario"]
       }
+      pin_financeiro_situacao: { Args: never; Returns: Record<string, unknown> }
       planejamento_confere: {
         Args: { p_esperado: Json; p_id: string }
         Returns: boolean
@@ -3026,6 +3096,7 @@ export type Database = {
           valor: number
         }[]
       }
+      trancar_financeiro: { Args: { p_sessao: string }; Returns: undefined }
       usuario_efetivo: { Args: never; Returns: string }
       valor_do_plano: {
         Args: { p_area: string; p_plano: string }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { hoje } from "@/lib/agenda/tempo";
 import { mesDaUrl } from "@/lib/financeiro/calculos";
 import { carregarAtendimentosDoMes, carregarPendentes, carregarPlanos } from "@/lib/financeiro/dados";
+import { financeiroLiberado } from "@/lib/financeiro/pin";
 import { filtrosDaUrl } from "@/lib/financeiro/filtros";
 import { CabecalhoDoFinanceiro, mesNaUrl } from "../comum";
 import { ListaFinanceira } from "./lista-financeira";
@@ -9,6 +10,7 @@ import { ListaFinanceira } from "./lista-financeira";
 // ?periodo=aberto: realizados e faltas com saldo em aberto de todos os meses
 // (ex.: o convênio paga vários meses de uma vez).
 export default async function AtendimentosFinanceiroPage({ searchParams }: PageProps<"/financeiro/atendimentos">) {
+  if (!(await financeiroLiberado())) return null; // PIN (ver o layout)
   const params = await searchParams;
   const mes = mesDaUrl(params.mes);
   const emAberto = params.periodo === "aberto";

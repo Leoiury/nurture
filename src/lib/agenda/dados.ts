@@ -208,6 +208,18 @@ export async function carregarAtendimentosCitados(ids: string[]): Promise<Atendi
 }
 
 /**
+ * Junta os resultados de uma consulta feita em lotes de ids: a lista vai na URL, e com
+ * muitos ids (centenas de profissionais) o servidor recusa ("URI too long").
+ */
+async function emLotes<T>(ids: string[], consultar: (lote: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const respostas = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => consultar(ids.slice(i * 100, i * 100 + 100))));
+  return respostas.flatMap(({ data, error }) => {
+    if (error) throw error;
+    return data ?? [];
+  });
+}
+
+/**
  * Escala de cada profissional: a semanal (null: sem escala cadastrada, vale o expediente
  * padrão) e as alterações temporárias (férias, outro horário num período).
  */
@@ -216,15 +228,13 @@ export async function carregarEscalas(profissionalIds: string[]): Promise<Map<st
   if (profissionalIds.length === 0) return escalas;
   const supabase = await createClient();
   const [jornadas, temporarias] = await Promise.all([
-    supabase.from("jornadas").select("profissional_id, dia_semana, hora_inicio, hora_fim").in("profissional_id", profissionalIds),
-    supabase.from("escalas_temporarias").select("id, profissional_id, data_inicio, data_fim, motivo, intervalos").in("profissional_id", profissionalIds).order("data_inicio"),
+    emLotes(profissionalIds, (lote) => supabase.from("jornadas").select("profissional_id, dia_semana, hora_inicio, hora_fim").in("profissional_id", lote)),
+    emLotes(profissionalIds, (lote) => supabase.from("escalas_temporarias").select("id, profissional_id, data_inicio, data_fim, motivo, intervalos").in("profissional_id", lote).order("data_inicio")),
   ]);
-  if (jornadas.error) throw jornadas.error;
-  if (temporarias.error) throw temporarias.error;
   for (const id of profissionalIds) {
     escalas.set(id, {
-      semanal: escalaDasJornadas(jornadas.data.filter((j) => j.profissional_id === id)),
-      temporarias: temporarias.data
+      semanal: escalaDasJornadas(jornadas.filter((j) => j.profissional_id === id)),
+      temporarias: temporarias
         .filter((t) => t.profissional_id === id)
         .map((t) => ({
           id: t.id,
@@ -247,20 +257,21 @@ export async function carregarMapaDeOcupacao(profissionalIds: string[], primeiro
   const [escalas, especiais, atendimentos] = await Promise.all([
     carregarEscalas(profissionalIds),
     carregarDiasEspeciais(primeiroDia, ultimoDia),
-    supabase
-      .from(ATENDIMENTOS_SEM_VALOR)
-      .select("inicio, fim, ap:atendimento_profissionais!inner(profissional_id)")
-      .in("ap.profissional_id", profissionalIds)
-      .is("excluido_em", null)
-      .neq("status", "desmarcado")
-      .gte("inicio", inicioDoDiaISO(primeiroDia))
-      .lt("inicio", inicioDoDiaISO(somarDias(ultimoDia, 1))),
+    emLotes(profissionalIds, (lote) =>
+      supabase
+        .from(ATENDIMENTOS_SEM_VALOR)
+        .select("inicio, fim, ap:atendimento_profissionais!inner(profissional_id)")
+        .in("ap.profissional_id", lote)
+        .is("excluido_em", null)
+        .neq("status", "desmarcado")
+        .gte("inicio", inicioDoDiaISO(primeiroDia))
+        .lt("inicio", inicioDoDiaISO(somarDias(ultimoDia, 1))),
+    ),
   ]);
-  if (atendimentos.error) throw atendimentos.error;
 
   // Atendimentos por profissional e dia, em minutos.
   const porProfissionalEDia = new Map<string, Intervalo[]>();
-  for (const a of atendimentos.data) {
+  for (const a of atendimentos) {
     const ini = partesNoFuso(a.inicio);
     const fim = partesNoFuso(a.fim);
     const intervalo = { inicio: ini.minutos, fim: fim.data === ini.data ? fim.minutos : 24 * 60 };

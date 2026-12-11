@@ -3,14 +3,14 @@
 // Coluna de um profissional num dia: um horário vazio abre o formulário de novo
 // atendimento já preenchido (profissional, dia, horário). Para evitar marcações
 // acidentais: com o mouse, Shift + clique (a prévia aparece com a tecla
-// pressionada); no toque, segurar o dedo sobre o horário. Clicar numa faixa
+// pressionada). No toque não há marcação pela grade (usa-se o "+"). Clicar numa faixa
 // compactada a expande. Um clique simples só seleciona o horário (para o teclado:
 // N marca, Ctrl+V cola, setas mudam o horário).
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { encaixar, minutosNaPosicao, posicaoY, type Segmento } from "@/lib/agenda/layout";
 import { formatarHora } from "@/lib/agenda/tempo";
-import { TEMPO_DE_TOQUE_LONGO, TOLERANCIA_DO_TOQUE, comModificador, useArraste } from "./arraste";
+import { comModificador, useArraste } from "./arraste";
 import { DICA_DO_CURSOR, useCursorDaGrade } from "./cursor-da-grade";
 import { FundoDaTemporaria } from "./escala-temporaria-na-grade";
 
@@ -36,9 +36,6 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
   const { estado: arraste, registrarColuna, modificador, dica, cliqueSuprimido, outros } = useArraste();
   const { cursor, card: cardNoCursor, selecionar, registrar } = useCursorDaGrade();
   const chave = `${dia}|${profissionalId}`;
-  // Toque em andamento sobre um horário vazio (segurando para marcar).
-  const [segurando, setSegurando] = useState(false);
-  const toque = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const ultimoPonteiro = useRef<string>("mouse");
 
   // Geometria da coluna, para o arraste converter a posição do ponteiro em horário.
@@ -56,8 +53,6 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
   // A moldura: o card inteiro, se houver um no horário; senão, 15 minutos.
   const moldura = selecionado === null ? null : cardNoCursor ? cardNoCursor : { inicio: selecionado, fim: selecionado + 15 };
 
-  useEffect(() => () => clearTimeout(toque.current?.timer), []);
-
   // Destino do card sendo arrastado, se for esta coluna.
   const destino =
     arraste?.ativo && arraste.alvo?.dia === dia && arraste.alvo.profissionalId === profissionalId ? arraste.alvo.minuto : null;
@@ -71,47 +66,14 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
     return minutosNaPosicao(e.clientY - e.currentTarget.getBoundingClientRect().top, segmentos, px);
   }
 
-  function soltarToque() {
-    clearTimeout(toque.current?.timer);
-    toque.current = null;
-    setSegurando(false);
-    setPrevia(null);
-  }
-
-  const mostrarPrevia = previa !== null && !arraste?.ativo && (modificador || segurando);
+  const mostrarPrevia = previa !== null && !arraste?.ativo && modificador;
 
   return (
     <div
       data-coluna={chave}
-      className={`pointer-events-auto select-none [-webkit-touch-callout:none] ${modificador ? "cursor-cell" : ""} ${className}`}
+      className={`pointer-events-auto select-none ${modificador ? "cursor-cell" : ""} ${className}`}
       onPointerDown={(e) => {
-        ultimoPonteiro.current = e.pointerType;
-        if (e.pointerType === "mouse") return;
-        const p = posicao(e);
-        if (!p || p.segmento.compacto) return;
-        const minuto = encaixar(p.minutos);
-        clearTimeout(toque.current?.timer);
-        toque.current = {
-          x: e.clientX,
-          y: e.clientY,
-          timer: setTimeout(() => {
-            soltarToque();
-            navigator.vibrate?.(15);
-            aoCriar({ data: dia, hora: formatarHora(minuto), profissionalId });
-          }, TEMPO_DE_TOQUE_LONGO),
-        };
-        setSegurando(true);
-        setPrevia(minuto);
-      }}
-      onPointerMove={(e) => {
         ultimoPonteiro.current = e.pointerType; // aparelhos com mouse e toque
-        const t = toque.current;
-        if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > TOLERANCIA_DO_TOQUE) soltarToque(); // rolando a tela
-      }}
-      onPointerUp={() => toque.current && soltarToque()}
-      onPointerCancel={() => toque.current && soltarToque()}
-      onContextMenu={(e) => {
-        if (toque.current || ultimoPonteiro.current !== "mouse") e.preventDefault();
       }}
       onMouseMove={(e) => {
         if (ultimoPonteiro.current !== "mouse") return;
@@ -120,14 +82,14 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
         const minuto = p && !p.segmento.compacto ? encaixar(p.minutos) : null;
         if (minuto !== previa) setPrevia(minuto);
       }}
-      onMouseLeave={() => !toque.current && setPrevia(null)}
+      onMouseLeave={() => setPrevia(null)}
       onClick={(e) => {
         // Soltar um card arrastado dispara um clique aqui (ancestral comum): não é marcação.
         if (cliqueSuprimido()) return;
         const p = posicao(e);
         if (!p) return;
         if (p.segmento.compacto) return aoExpandir(p.segmento);
-        if (ultimoPonteiro.current !== "mouse") return; // no toque, marca segurando o dedo
+        if (ultimoPonteiro.current !== "mouse") return; // no toque, a grade não marca (usa-se o "+")
         if (!comModificador(e)) {
           selecionar({ dia, profissionalId, minuto: encaixar(p.minutos) });
           return dica(DICA_DO_CURSOR);
@@ -164,10 +126,10 @@ export function ColunaClicavel({ dia, profissionalId, segmentos, px, aoExpandir,
           data-previa-novo
           className={`pointer-events-none absolute inset-x-1 overflow-hidden rounded-lg border border-dashed border-accent/60 bg-accent-soft/60 text-accent ${
             compacta ? "" : "px-2 pt-0.5 text-[11px] font-medium"
-          } ${segurando ? "animate-pulse" : ""}`}
+          }`}
           style={{ top: posicaoY(previa, segmentos, px) + 1, height: Math.max(posicaoY(previa + DURACAO_DA_PREVIA, segmentos, px) - posicaoY(previa, segmentos, px) - 2, 10) }}
         >
-          {!compacta && (segurando ? `Segure… ${formatarHora(previa)}` : `+ ${formatarHora(previa)}`)}
+          {!compacta && `+ ${formatarHora(previa)}`}
         </div>
       )}
       <FundoDaTemporaria chave={chave} segmentos={segmentos} px={px} />

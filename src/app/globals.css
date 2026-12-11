@@ -69,6 +69,25 @@ html:not([data-foco]) [data-botao-flutuante] {
   display: none;
 }
 
+/* Celular: o cabeçalho do app já não aparece e a agenda tem o próprio topo; o modo foco
+   (escolhido no computador ou num tablet) não se aplica. */
+@media (max-width: 639px) {
+  html[data-foco] [data-botao-flutuante] {
+    display: none;
+  }
+  html[data-foco] [data-faixa-planejamento] {
+    margin-inline: 0;
+  }
+}
+
+/* Celular: atendimentos no mesmo horário se separam ao tocar (ver sobrepostos.tsx). */
+@keyframes separar-cards {
+  from {
+    transform: translateY(var(--de, 0)) scale(0.96);
+    opacity: 0.5;
+  }
+}
+
 /* Agenda: com Shift pressionado, os cards podem ser arrastados. */
 body[data-modificador] [data-atendimento] {
   cursor: grab;

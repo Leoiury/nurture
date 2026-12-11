@@ -46,7 +46,7 @@ export function Navegacao({ referencia, dia, hoje, visao, planejamento = false, 
   const semanaHoje = inicioDaSemana(hoje);
 
   return (
-    <div className={noMenu ? "flex flex-col items-start gap-3" : "flex flex-wrap items-center gap-x-4 gap-y-3"}>
+    <div className={noMenu ? "flex flex-col items-start gap-3" : "flex flex-wrap items-center gap-x-4 gap-y-3 max-sm:hidden"}>
       <div className="flex items-center gap-1.5">
         <Link href={linkMes(referencia, -1, sufixo)} className={botao} aria-label="Mês anterior">
           ‹

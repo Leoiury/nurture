@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { expect, test, type Page } from "@playwright/test";
-import { cardDoPaciente, criarAtendimento, diaDaSemanaAtual } from "./ajudantes";
+import { cardDoPaciente, clicarNoCard, criarAtendimento, diaDaSemanaAtual } from "./ajudantes";
 
 // Relatório fictício no formato do sistema anterior (nunca dados reais).
 type Linha = { id: number; data: string; hora: string; pacienteId: number; nome: string; convenio: string; valor?: string; status?: string; deletado?: boolean };
@@ -77,7 +77,7 @@ test("importar agenda: correspondências, meses, divergência e versão do app m
   await page.goto("/agenda");
 
   // 4) Modificado no app (desmarcado): numa nova importação, vale a versão do app.
-  await cardDoPaciente(page, nomes.b).dispatchEvent("click");
+  await clicarNoCard(page, nomes.b);
   const detalhes = page.getByRole("dialog", { name: "Detalhes do atendimento" });
   await detalhes.getByRole("radio", { name: "Desmarcado" }).click();
   await detalhes.getByRole("radio", { name: "Paciente desmarcou" }).click();
